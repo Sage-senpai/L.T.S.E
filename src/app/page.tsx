@@ -198,6 +198,18 @@ export default function Home() {
               </p>
             )}
 
+            {ranked.length === 0 && (
+              <p className="rounded border border-dashed border-zinc-300 p-6 text-center text-sm text-zinc-500 dark:border-zinc-700">
+                No fungible tokens found in this wallet.
+              </p>
+            )}
+            {ranked.length > 0 && visible.length === 0 && (
+              <p className="rounded border border-dashed border-zinc-300 p-6 text-center text-sm text-zinc-500 dark:border-zinc-700">
+                All {ranked.length} token{ranked.length === 1 ? "" : "s"} hidden by the
+                current filters.
+              </p>
+            )}
+
             <ul className="flex flex-col divide-y divide-zinc-200 dark:divide-zinc-800">
               {visible.map((h) => (
                 <li
