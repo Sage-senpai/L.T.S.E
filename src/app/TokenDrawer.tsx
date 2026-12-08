@@ -96,16 +96,16 @@ export function TokenDrawer({ holding, onClose }: { holding: DrawerHolding; onCl
       const data = await res.json();
       setExplanation(data.explanation ?? "Explanation unavailable right now.");
     } catch {
-      setExplanation("Explanation unavailable right now — the provider may be down.");
+      setExplanation("Explanation unavailable right now. The provider may be down.");
     } finally {
       setExplaining(false);
     }
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-black/30" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex justify-end bg-black/40 backdrop-blur-[2px]" onClick={onClose}>
       <div
-        className="flex h-full w-full max-w-md flex-col gap-4 overflow-y-auto bg-white p-6 shadow-xl dark:bg-zinc-950"
+        className="flex h-full w-full max-w-md flex-col gap-4 overflow-y-auto bg-white p-6 shadow-[0_0_48px_-12px_rgba(0,0,0,0.3)] dark:bg-zinc-950 dark:shadow-[0_0_64px_-8px_rgba(0,0,0,0.8)]"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between">
@@ -163,7 +163,7 @@ export function TokenDrawer({ holding, onClose }: { holding: DrawerHolding; onCl
             </dl>
             {holding.market?.launchpadCompleted === false && (
               <p className="mt-1 text-xs text-amber-600">
-                Hasn&apos;t graduated from its launchpad bonding curve yet — liquidity is
+                Hasn&apos;t graduated from its launchpad bonding curve yet. Liquidity is
                 typically thinner and less battle-tested than a token on a standard AMM pool.
               </p>
             )}
@@ -201,15 +201,15 @@ export function TokenDrawer({ holding, onClose }: { holding: DrawerHolding; onCl
             <p className="text-zinc-400">Loading…</p>
           ) : !historyAvailable ? (
             <p className="text-zinc-400">
-              Persistence isn&apos;t configured yet — history will appear once Supabase is wired up.
+              Persistence isn&apos;t configured yet. History will appear once Supabase is wired up.
             </p>
           ) : history.length === 0 ? (
-            <p className="text-zinc-400">Tracking started — not enough history yet for this token.</p>
+            <p className="text-zinc-400">Tracking started. Not enough history yet for this token.</p>
           ) : (
             <ul className="flex flex-col gap-1 text-xs text-zinc-600 dark:text-zinc-400">
               {history.map((h, i) => (
                 <li key={i}>
-                  {new Date(h.assessedAt).toLocaleString()} — {h.badge}
+                  {new Date(h.assessedAt).toLocaleString()} · {h.badge}
                   {h.reasonCodes[0] ? ` (${h.reasonCodes[0]})` : ""}
                 </li>
               ))}

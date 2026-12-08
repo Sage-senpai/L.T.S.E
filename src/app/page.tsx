@@ -8,6 +8,7 @@ import { Hero, BadgeLegend } from "./components/Hero";
 import { StickyNav } from "./components/StickyNav";
 import { BackToTop } from "./components/BackToTop";
 import { MagneticButton } from "./components/MagneticButton";
+import { TiltCard } from "./components/TiltCard";
 
 type Holding = DrawerHolding;
 type Badge = Holding["badge"];
@@ -24,11 +25,18 @@ interface ScanResult {
   holdings: Holding[];
 }
 
-const BADGE_STYLE: Record<Badge, string> = {
-  green: "bg-emerald-500",
-  yellow: "bg-amber-500",
-  red: "bg-red-500",
-  grey: "bg-zinc-400",
+const BADGE_TAG: Record<Badge, string> = {
+  green: "OK",
+  yellow: "WARN",
+  red: "CRIT",
+  grey: "N/A",
+};
+
+const BADGE_COLOR: Record<Badge, string> = {
+  green: "text-emerald-600 dark:text-emerald-400",
+  yellow: "text-amber-600 dark:text-amber-400",
+  red: "text-red-600 dark:text-red-400",
+  grey: "text-zinc-500 dark:text-zinc-400",
 };
 
 const BADGE_LABEL: Record<Badge, string> = {
@@ -90,7 +98,7 @@ export default function Home() {
         setResult(data);
       }
     } catch {
-      setError("Network error — the provider may be unavailable.");
+      setError("Network error. The provider may be unavailable.");
     } finally {
       setLoading(false);
     }
@@ -118,38 +126,43 @@ export default function Home() {
 
   return (
     <MotionConfig reducedMotion="user">
-      <div className="min-h-screen bg-zinc-50 font-sans dark:bg-black">
+      <div className="min-h-screen font-sans">
         <StickyNav />
         <Hero />
         <BadgeLegend />
 
         <main id="scanner" className="mx-auto flex max-w-2xl flex-col gap-6 p-8">
-        <header>
-          <h1 className="text-2xl font-semibold tracking-tight">LTSE</h1>
-          <p className="text-sm text-zinc-500">
-            Long-Tailed-Scan-Engine — paste a public Solana address, read-only.
+        <header className="border-t border-zinc-200 pt-8 dark:border-zinc-800">
+          <h1 className="font-mono text-xl tracking-tight">
+            LTSE <span className="text-sm font-normal text-zinc-400 dark:text-zinc-500">/ɛl-tiː-ɛs-iː/</span>
+          </h1>
+          <p className="mt-1 text-sm leading-relaxed text-zinc-500">
+            Long-Tailed-Scan-Engine. Paste a public Solana address, read-only.
             No transaction or signature is ever requested. LTSE is decision
             support, not a safety guarantee.
           </p>
         </header>
 
-        <form onSubmit={scan} className="flex gap-2">
-          <input
-            value={address}
-            onChange={(e) => setAddress(e.target.value)}
-            placeholder="Paste a public Solana wallet address"
-            className="flex-1 rounded border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900"
-          />
-          <MagneticButton
-            type="submit"
-            disabled={loading || !address}
-            className="rounded bg-black px-4 py-2 text-sm font-medium text-white disabled:opacity-40 dark:bg-white dark:text-black"
-          >
-            {loading ? "Scanning…" : "Scan"}
-          </MagneticButton>
-        </form>
+        <TiltCard tiltAmount={2} className="rounded-sm border border-zinc-200 bg-white p-1 dark:border-zinc-800 dark:bg-zinc-950">
+          <form onSubmit={scan} className="flex items-center gap-2 p-2">
+            <span className="shrink-0 pl-1 font-mono text-sm text-zinc-400 dark:text-zinc-600">$</span>
+            <input
+              value={address}
+              onChange={(e) => setAddress(e.target.value)}
+              placeholder="paste a public solana wallet address"
+              className="flex-1 bg-transparent py-1.5 font-mono text-sm outline-none placeholder:text-zinc-400 dark:placeholder:text-zinc-600"
+            />
+            <MagneticButton
+              type="submit"
+              disabled={loading || !address}
+              className="shrink-0 rounded-sm bg-zinc-900 px-4 py-1.5 font-mono text-[13px] text-zinc-50 transition-colors hover:bg-zinc-700 disabled:opacity-40 disabled:hover:bg-zinc-900 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300 dark:disabled:hover:bg-zinc-100"
+            >
+              {loading ? "scanning…" : "run"}
+            </MagneticButton>
+          </form>
+        </TiltCard>
 
-        {error && <p className="text-sm text-red-600">{error}</p>}
+        {error && <p className="font-mono text-sm text-red-600">[error] {error}</p>}
 
         {result && (
           <div className="flex flex-col gap-3">
@@ -160,8 +173,8 @@ export default function Home() {
             </p>
             {result.truncated && (
               <p className="text-xs text-amber-600">
-                This wallet holds more tokens than we could scan in one pass — showing
-                a partial view, not the full wallet.
+                This wallet holds more tokens than we could scan in one pass. You&apos;re
+                seeing a partial view, not the full wallet.
               </p>
             )}
             {result.holdingsOmitted > 0 && (
@@ -177,14 +190,13 @@ export default function Home() {
                 <button
                   key={b}
                   onClick={() => setBadgeFilter((s) => toggle(s, b))}
-                  className={`flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs ${
+                  className={`rounded-sm border px-2.5 py-1 font-mono text-[11px] transition-colors ${
                     badgeFilter.has(b)
-                      ? "border-black bg-black text-white dark:border-white dark:bg-white dark:text-black"
-                      : "border-zinc-300 text-zinc-600 dark:border-zinc-700 dark:text-zinc-400"
+                      ? "border-zinc-900 bg-zinc-900 text-zinc-50 dark:border-zinc-100 dark:bg-zinc-100 dark:text-zinc-900"
+                      : `border-zinc-300 hover:border-zinc-400 dark:border-zinc-700 dark:hover:border-zinc-600 ${BADGE_COLOR[b]}`
                   }`}
                 >
-                  <span className={`h-2 w-2 rounded-full ${BADGE_STYLE[b]}`} />
-                  {b}
+                  [{BADGE_TAG[b]}]
                 </button>
               ))}
               <span className="mx-1 w-px self-stretch bg-zinc-300 dark:bg-zinc-700" />
@@ -192,13 +204,13 @@ export default function Home() {
                 <button
                   key={band}
                   onClick={() => setLiquidityFilter((s) => toggle(s, band))}
-                  className={`rounded-full border px-3 py-1 text-xs ${
+                  className={`rounded-sm border px-2.5 py-1 font-mono text-[11px] transition-colors ${
                     liquidityFilter.has(band)
-                      ? "border-black bg-black text-white dark:border-white dark:bg-white dark:text-black"
-                      : "border-zinc-300 text-zinc-600 dark:border-zinc-700 dark:text-zinc-400"
+                      ? "border-zinc-900 bg-zinc-900 text-zinc-50 dark:border-zinc-100 dark:bg-zinc-100 dark:text-zinc-900"
+                      : "border-zinc-300 text-zinc-600 hover:border-zinc-400 hover:text-zinc-900 dark:border-zinc-700 dark:text-zinc-400 dark:hover:border-zinc-600 dark:hover:text-zinc-100"
                   }`}
                 >
-                  {band} liquidity
+                  {band} liq
                 </button>
               ))}
               <span className="mx-1 w-px self-stretch bg-zinc-300 dark:bg-zinc-700" />
@@ -206,10 +218,10 @@ export default function Home() {
                 <button
                   key={f}
                   onClick={() => setFreshnessFilter((s) => toggle(s, f))}
-                  className={`rounded-full border px-3 py-1 text-xs ${
+                  className={`rounded-sm border px-2.5 py-1 font-mono text-[11px] transition-colors ${
                     freshnessFilter.has(f)
-                      ? "border-black bg-black text-white dark:border-white dark:bg-white dark:text-black"
-                      : "border-zinc-300 text-zinc-600 dark:border-zinc-700 dark:text-zinc-400"
+                      ? "border-zinc-900 bg-zinc-900 text-zinc-50 dark:border-zinc-100 dark:bg-zinc-100 dark:text-zinc-900"
+                      : "border-zinc-300 text-zinc-600 hover:border-zinc-400 hover:text-zinc-900 dark:border-zinc-700 dark:text-zinc-400 dark:hover:border-zinc-600 dark:hover:text-zinc-100"
                   }`}
                 >
                   {f}
@@ -240,18 +252,20 @@ export default function Home() {
                 <li
                   key={h.mint}
                   onClick={() => setSelected(h)}
-                  className="flex cursor-pointer items-start gap-3 py-3 hover:bg-zinc-100 dark:hover:bg-zinc-900"
+                  className="flex cursor-pointer items-start gap-3 rounded-sm px-2 py-3 transition-colors hover:bg-zinc-100 dark:hover:bg-zinc-900"
                 >
                   <span
                     title={BADGE_LABEL[h.badge]}
-                    className={`mt-1 h-3 w-3 shrink-0 rounded-full ring-2 ring-white dark:ring-black ${BADGE_STYLE[h.badge]}`}
-                  />
+                    className={`mt-0.5 shrink-0 font-mono text-[11px] ${BADGE_COLOR[h.badge]}`}
+                  >
+                    [{BADGE_TAG[h.badge]}]
+                  </span>
                   <div className="flex flex-1 flex-col">
                     <div className="flex items-center justify-between">
                       <span className="font-medium">
                         {truncateDisplay(h.symbol) ?? h.mint.slice(0, 4) + "…"}
                       </span>
-                      <div className="text-right text-sm">
+                      <div className="text-right text-sm tabular-nums">
                         <div>
                           {h.balance.toLocaleString(undefined, { maximumFractionDigits: 4 })}{" "}
                           units
@@ -264,7 +278,7 @@ export default function Home() {
                     <span className="text-xs text-zinc-500">
                       {BADGE_LABEL[h.badge]}
                       {h.isStale && " · stale"}
-                      {h.reasonCodes[0] ? ` — ${h.reasonCodes[0]}` : ""}
+                      {h.reasonCodes[0] ? ` · ${h.reasonCodes[0]}` : ""}
                     </span>
                   </div>
                 </li>
