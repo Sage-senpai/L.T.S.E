@@ -34,10 +34,11 @@ export async function recordAssessment(params: {
   badge: Badge;
   reasonCodes: string[];
   criticalFlags: string[];
+  isStale: boolean;
 }): Promise<void> {
   if (!persistenceConfigured()) return;
 
-  const { token, tokenClass, market, security, badge, reasonCodes, criticalFlags } = params;
+  const { token, tokenClass, market, security, badge, reasonCodes, criticalFlags, isStale } = params;
   const supabase = supabaseServiceClient();
   const now = new Date().toISOString();
 
@@ -64,7 +65,7 @@ export async function recordAssessment(params: {
       { onConflict: "chain,mint_address" },
     );
 
-    const quality = market ? "provider_reported" : "unavailable";
+    const quality = isStale ? "stale" : market ? "provider_reported" : "unavailable";
     const { data: snapshot } = await supabase
       .from("metric_snapshots")
       .insert({
@@ -102,24 +103,27 @@ export async function recordAssessment(params: {
       badge,
       reason_codes: reasonCodes,
       critical_flags: criticalFlags,
+      is_stale: isStale,
       badge_rules_version: "v0.1",
       score_history_id: scoreRow?.id ?? null,
     });
 
-    if (badge !== "grey") {
-      const horizons = [1, 7, 14, 30];
-      await supabase.from("assessment_ledger").insert(
-        horizons.map((days) => ({
-          chain: CHAIN,
-          mint_address: token.mint,
-          assessed_at: now,
-          badge,
-          scoring_version: "v0.1",
-          horizon_days: days,
-          maturity_at: new Date(Date.now() + days * 86_400_000).toISOString(),
-        })),
-      );
-    }
+    // Every assessable-class assessment gets a ledger entry, including grey
+    // ones — a grey badge caused by a transient outage still needs to be
+    // checked against its outcome later (blueprint §13.4: preserve the
+    // evaluation universe, don't selectively exclude).
+    const horizons = [1, 7, 14, 30];
+    await supabase.from("assessment_ledger").insert(
+      horizons.map((days) => ({
+        chain: CHAIN,
+        mint_address: token.mint,
+        assessed_at: now,
+        badge,
+        scoring_version: "v0.1",
+        horizon_days: days,
+        maturity_at: new Date(Date.now() + days * 86_400_000).toISOString(),
+      })),
+    );
 
     void snapshot; // kept for clarity/future use; id not currently needed downstream
   } catch (error) {
@@ -128,16 +132,23 @@ export async function recordAssessment(params: {
   }
 }
 
+const HOUR_MS = 3_600_000;
+const TARGET_WINDOW_HOURS = 24;
+const WINDOW_TOLERANCE_HOURS = 4; // accept a baseline snapshot 20-28h old as "~24h ago"
+
 /**
  * Liquidity % change over ~24h, computed from our own stored snapshot
- * history. Returns null until we have at least two snapshots spanning that
- * window — a single live read can never show a trend.
+ * history. Returns null unless we have both a recent snapshot and a baseline
+ * snapshot genuinely close to 24h old — two snapshots a few minutes apart
+ * (normal under frequent re-scanning) must NOT be read as a 24h trend, or an
+ * illiquid pump.fun pool's normal wobble would falsely trigger the
+ * liquidity-collapse critical flag.
  */
 export async function getLiquidityChangePct24h(mintAddress: string): Promise<number | null> {
   if (!persistenceConfigured()) return null;
 
   const supabase = supabaseServiceClient();
-  const since = new Date(Date.now() - 26 * 3_600_000).toISOString(); // small buffer past 24h
+  const since = new Date(Date.now() - (TARGET_WINDOW_HOURS + WINDOW_TOLERANCE_HOURS + 1) * HOUR_MS).toISOString();
   const { data, error } = await supabase
     .from("metric_snapshots")
     .select("observed_at, liquidity_usd")
@@ -146,15 +157,31 @@ export async function getLiquidityChangePct24h(mintAddress: string): Promise<num
     .gte("observed_at", since)
     .not("liquidity_usd", "is", null)
     .order("observed_at", { ascending: true })
-    .limit(200);
+    .limit(500);
 
   if (error || !data || data.length < 2) return null;
 
-  const oldest = data[0];
   const latest = data[data.length - 1];
-  if (!oldest.liquidity_usd || oldest.liquidity_usd === 0) return null;
+  const latestMs = new Date(latest.observed_at).getTime();
 
-  return ((latest.liquidity_usd - oldest.liquidity_usd) / oldest.liquidity_usd) * 100;
+  // Find the snapshot whose age is closest to 24h, but only accept it if
+  // it's genuinely within the tolerance band — otherwise we don't have a
+  // real 24h baseline yet.
+  let best: { liquidity_usd: number; ageHours: number } | null = null;
+  for (const row of data) {
+    if (row === latest || row.liquidity_usd == null) continue;
+    const ageHours = (latestMs - new Date(row.observed_at).getTime()) / HOUR_MS;
+    const distanceFromTarget = Math.abs(ageHours - TARGET_WINDOW_HOURS);
+    if (distanceFromTarget <= WINDOW_TOLERANCE_HOURS) {
+      if (!best || distanceFromTarget < Math.abs(best.ageHours - TARGET_WINDOW_HOURS)) {
+        best = { liquidity_usd: row.liquidity_usd, ageHours };
+      }
+    }
+  }
+
+  if (!best || !latest.liquidity_usd || best.liquidity_usd === 0) return null;
+
+  return ((latest.liquidity_usd - best.liquidity_usd) / best.liquidity_usd) * 100;
 }
 
 export interface StoredBadgeEvent {

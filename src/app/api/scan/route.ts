@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { fetchWalletFungibleTokens, HELIUS_RPC_URL } from "@/lib/helius";
-import { getTokenMarketInfo, type TokenMarketInfo } from "@/lib/coingecko";
+import { getTokenMarketInfo, type TokenMarketResult } from "@/lib/coingecko";
 import { getMintSecurityInfo, type MintSecurityInfo } from "@/lib/solana";
 import { resolveBadge, type TokenClass } from "@/lib/badge";
 import { recordAssessment, getLiquidityChangePct24h } from "@/lib/snapshots";
@@ -65,11 +65,16 @@ export async function POST(request: NextRequest) {
     .sort((a, b) => (b.valueUsd ?? 0) - (a.valueUsd ?? 0))
     .slice(0, MAX_ASSESSED_PER_SCAN);
 
-  const assessments = new Map<string, { market: TokenMarketInfo | null; security: MintSecurityInfo | null }>();
+  const assessments = new Map<string, { market: TokenMarketResult; security: MintSecurityInfo | null }>();
   await Promise.all(
     toAssess.map(async (t) => {
       const [market, security] = await Promise.all([
-        getTokenMarketInfo(t.mint, coingeckoKey).catch(() => null),
+        getTokenMarketInfo(t.mint, coingeckoKey).catch(
+          (e): TokenMarketResult => ({
+            status: "error",
+            message: e instanceof Error ? e.message : "unknown error",
+          }),
+        ),
         getMintSecurityInfo(t.mint, HELIUS_RPC_URL(heliusKey)).catch(() => null),
       ]);
       assessments.set(t.mint, { market, security });
@@ -79,14 +84,21 @@ export async function POST(request: NextRequest) {
   const holdings = await Promise.all(
     provisional.map(async (t) => {
       const assessment = assessments.get(t.mint);
-      const hasMarketEvidence = t.priceUsd !== null || assessment?.market != null;
+      const marketData = assessment?.market.status === "found" ? assessment.market.data : null;
 
-      const finalClass: TokenClass =
-        t.tokenClass === "established"
-          ? "established"
-          : hasMarketEvidence
-            ? "assessable"
-            : "possible_spam"; // inferred only — no pool/price found anywhere we looked
+      // Provider errors must never read as spam evidence (blueprint §5.1): only a
+      // confirmed 404 ("not_found") or a genuinely unassessed token can lead there,
+      // and only the former is real evidence of "no pool anywhere we looked".
+      let finalClass: TokenClass;
+      if (t.tokenClass === "established") {
+        finalClass = "established";
+      } else if (t.priceUsd !== null || marketData) {
+        finalClass = "assessable";
+      } else if (!assessment || assessment.market.status === "error") {
+        finalClass = "unknown"; // not assessed, or provider failed — never spam
+      } else {
+        finalClass = "possible_spam"; // confirmed: no Helius price, no CoinGecko pool
+      }
 
       // Real trend, not a guess: compares our own stored snapshots, so it's
       // null until two observations ~24h apart actually exist for this mint.
@@ -98,14 +110,18 @@ export async function POST(request: NextRequest) {
         mintAuthorityEnabled: assessment?.security?.mintAuthorityEnabled ?? null,
         freezeAuthorityEnabled: assessment?.security?.freezeAuthorityEnabled ?? null,
         concerningExtensions: assessment?.security?.concerningExtensions ?? null,
-        liquidityUsd: assessment?.market?.totalLiquidityUsd ?? null,
+        liquidityUsd: marketData?.totalLiquidityUsd ?? null,
         liquidityChangePct24h,
-        dataAgeMinutes: assessment?.market ? 0 : null, // live call just made; stored snapshots carry real age
+        dataAgeMinutes: marketData ? 0 : null, // live call just made; stored snapshots carry real age
         staleThresholdMinutes: STALE_THRESHOLD_MINUTES,
         unavailableThresholdMinutes: UNAVAILABLE_THRESHOLD_MINUTES,
       });
 
-      if (finalClass === "assessable") {
+      // Only persist when we actually performed a lookup this scan — a
+      // quota-skipped token (no `assessment`) has nothing new to record, and
+      // writing an empty snapshot for it every scan would grow the table
+      // without adding information.
+      if (assessment) {
         await recordAssessment({
           token: {
             mint: t.mint,
@@ -115,11 +131,12 @@ export async function POST(request: NextRequest) {
             tokenProgram: t.tokenProgram,
           },
           tokenClass: finalClass,
-          market: assessment?.market ?? null,
-          security: assessment?.security ?? null,
+          market: marketData,
+          security: assessment.security,
           badge: badgeResult.badge,
           reasonCodes: badgeResult.reasonCodes,
           criticalFlags: badgeResult.criticalFlags,
+          isStale: badgeResult.isStale,
         });
       }
 
@@ -128,7 +145,7 @@ export async function POST(request: NextRequest) {
         tokenClass: finalClass,
         ...badgeResult,
         liquidityChangePct24h,
-        market: assessment?.market ?? null,
+        market: marketData,
         security: assessment?.security ?? null,
       };
     }),

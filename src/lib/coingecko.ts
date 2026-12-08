@@ -40,6 +40,14 @@ interface CoinGeckoTokenResponse {
   };
 }
 
+// Distinguishes "no pool exists" (real evidence towards spam) from "we
+// couldn't find out" (rate limit, outage — must never be treated as spam
+// evidence, per blueprint §5.1: provider outages are never a negative signal).
+export type TokenMarketResult =
+  | { status: "found"; data: TokenMarketInfo }
+  | { status: "not_found" } // confirmed 404 — no pool for this mint
+  | { status: "error"; message: string }; // provider failure — unknown, not absent
+
 /**
  * Per-token market data: price, liquidity proxy, volume, FDV, launchpad status.
  * Endpoint: /onchain/networks/{network}/tokens/{token_address}
@@ -47,29 +55,38 @@ interface CoinGeckoTokenResponse {
 export async function getTokenMarketInfo(
   mintAddress: string,
   apiKey: string,
-): Promise<TokenMarketInfo | null> {
-  const url = `${BASE_URL}/networks/${NETWORK}/tokens/${mintAddress}`;
-  const res = await fetch(url, { headers: headers(apiKey) });
+): Promise<TokenMarketResult> {
+  let res: Response;
+  try {
+    res = await fetch(`${BASE_URL}/networks/${NETWORK}/tokens/${mintAddress}`, {
+      headers: headers(apiKey),
+    });
+  } catch (error) {
+    return { status: "error", message: error instanceof Error ? error.message : "network error" };
+  }
 
-  if (res.status === 404) return null;
+  if (res.status === 404) return { status: "not_found" };
   if (!res.ok) {
-    throw new Error(`CoinGecko token info request failed: ${res.status}`);
+    return { status: "error", message: `CoinGecko token info request failed: ${res.status}` };
   }
 
   const json = (await res.json()) as CoinGeckoTokenResponse;
   const attrs = json.data?.attributes;
-  if (!attrs) return null;
+  if (!attrs) return { status: "not_found" };
 
   const toNum = (v: string | null | undefined) => (v != null ? Number(v) : null);
 
   return {
-    mint: mintAddress,
-    priceUsd: toNum(attrs.price_usd),
-    fdvUsd: toNum(attrs.fdv_usd),
-    marketCapUsd: toNum(attrs.market_cap_usd),
-    totalLiquidityUsd: toNum(attrs.total_reserve_in_usd),
-    volume24hUsd: toNum(attrs.volume_usd?.h24),
-    topPoolId: json.data?.relationships?.top_pools?.data?.[0]?.id ?? null,
-    launchpadCompleted: attrs.launchpad_details?.completed ?? null,
+    status: "found",
+    data: {
+      mint: mintAddress,
+      priceUsd: toNum(attrs.price_usd),
+      fdvUsd: toNum(attrs.fdv_usd),
+      marketCapUsd: toNum(attrs.market_cap_usd),
+      totalLiquidityUsd: toNum(attrs.total_reserve_in_usd),
+      volume24hUsd: toNum(attrs.volume_usd?.h24),
+      topPoolId: json.data?.relationships?.top_pools?.data?.[0]?.id ?? null,
+      launchpadCompleted: attrs.launchpad_details?.completed ?? null,
+    },
   };
 }
