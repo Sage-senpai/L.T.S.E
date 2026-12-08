@@ -69,9 +69,10 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Provide a valid public Solana address" }, { status: 400 });
   }
 
-  let tokens;
+  let tokens: Awaited<ReturnType<typeof fetchWalletFungibleTokens>>["tokens"];
+  let tokensTruncated = false;
   try {
-    tokens = await fetchWalletFungibleTokens(address, heliusKey);
+    ({ tokens, truncated: tokensTruncated } = await fetchWalletFungibleTokens(address, heliusKey));
   } catch (error) {
     console.error("Wallet scan failed", error);
     return NextResponse.json(
@@ -108,7 +109,6 @@ export async function POST(request: NextRequest) {
       assessments.set(t.mint, { market, security });
     }),
   );
-
   const holdings = await Promise.all(
     provisional.map(async (t) => {
       const assessment = assessments.get(t.mint);
@@ -180,11 +180,31 @@ export async function POST(request: NextRequest) {
     }),
   );
 
+  // A handful of known spam-magnet addresses accumulate thousands of tiny
+  // dust tokens (confirmed live during QA: the public burn/incinerator
+  // address alone had 3000+). Sending every one of those to the browser as
+  // full JSON risks hanging the UI on render for no benefit — cap what's
+  // returned, same exposure-weighted ranking as the UI uses, and say so.
+  const MAX_HOLDINGS_RETURNED = 500;
+  const EXPOSURE_WEIGHT = { red: 1, grey: 0.6, yellow: 0.4, green: 0.1 } as const;
+  const returnedHoldings =
+    holdings.length <= MAX_HOLDINGS_RETURNED
+      ? holdings
+      : [...holdings]
+          .sort(
+            (a, b) =>
+              (b.valueUsd ?? 0) * EXPOSURE_WEIGHT[b.badge] -
+              (a.valueUsd ?? 0) * EXPOSURE_WEIGHT[a.badge],
+          )
+          .slice(0, MAX_HOLDINGS_RETURNED);
+
   return NextResponse.json({
     address,
     asOf: new Date().toISOString(),
     tokenCount: holdings.length,
     assessedCount: toAssess.length,
-    holdings,
+    truncated: tokensTruncated,
+    holdingsOmitted: holdings.length - returnedHoldings.length,
+    holdings: returnedHoldings,
   });
 }

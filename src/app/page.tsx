@@ -14,6 +14,8 @@ interface ScanResult {
   asOf: string;
   tokenCount: number;
   assessedCount: number;
+  truncated: boolean;
+  holdingsOmitted: number;
   holdings: Holding[];
 }
 
@@ -146,6 +148,19 @@ export default function Home() {
               scan) · data as of {new Date(result.asOf).toLocaleTimeString()} · Data by
               Coingecko API + Helius
             </p>
+            {result.truncated && (
+              <p className="text-xs text-amber-600">
+                This wallet holds more tokens than we could scan in one pass — showing
+                a partial view, not the full wallet.
+              </p>
+            )}
+            {result.holdingsOmitted > 0 && (
+              <p className="text-xs text-amber-600">
+                {result.holdingsOmitted} additional low-exposure token
+                {result.holdingsOmitted === 1 ? "" : "s"} omitted from this view to keep
+                it responsive.
+              </p>
+            )}
 
             <div className="flex flex-wrap gap-2">
               {ALL_BADGES.map((b) => (

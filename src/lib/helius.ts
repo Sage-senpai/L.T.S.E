@@ -36,14 +36,21 @@ interface HeliusGetAssetsByOwnerResponse {
   error?: { message?: string };
 }
 
-/**
- * Fetches every fungible token balance (SPL + Token-2022) for a public wallet
- * address in a single Helius DAS call, including provider-reported USD prices.
- */
-export async function fetchWalletFungibleTokens(
+const PAGE_LIMIT = 1000; // Helius DAS max page size
+
+// Safety cap on total pages fetched for one scan. getAssetsByOwner's "page"
+// param is an offset, not a cursor, so pages are independent and can be
+// fetched in parallel once we know page 1 was full. This bounds worst-case
+// latency/quota for a degenerate wallet (confirmed live during QA: a known
+// spam-magnet address had 6,000+ raw assets across 7 pages) without making
+// every ordinary wallet pay for pagination it doesn't need.
+const MAX_PAGES = 5;
+
+async function fetchPage(
   ownerAddress: string,
   apiKey: string,
-): Promise<WalletToken[]> {
+  page: number,
+): Promise<HeliusAsset[]> {
   const response = await fetch(HELIUS_RPC_URL(apiKey), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -53,8 +60,8 @@ export async function fetchWalletFungibleTokens(
       method: "getAssetsByOwner",
       params: {
         ownerAddress,
-        page: 1,
-        limit: 1000,
+        page,
+        limit: PAGE_LIMIT,
         displayOptions: { showFungible: true, showNativeBalance: true },
       },
     }),
@@ -65,33 +72,73 @@ export async function fetchWalletFungibleTokens(
   }
 
   const data = (await response.json()) as HeliusGetAssetsByOwnerResponse;
-
   if (data.error) {
     throw new Error(`Helius error: ${data.error.message ?? "unknown"}`);
   }
 
-  const items = data.result?.items ?? [];
+  return data.result?.items ?? [];
+}
 
-  return items
+function toWalletToken(item: HeliusAsset): WalletToken {
+  const tokenInfo = item.token_info ?? {};
+  const decimals = tokenInfo.decimals ?? 0;
+  const rawBalance = tokenInfo.balance ?? 0;
+  const balance = decimals > 0 ? rawBalance / 10 ** decimals : rawBalance;
+  const priceUsd = tokenInfo.price_info?.price_per_token ?? null;
+
+  return {
+    mint: item.id,
+    tokenProgram: tokenInfo.token_program ?? "unknown",
+    balance,
+    decimals,
+    symbol: item.content?.metadata?.symbol ?? tokenInfo.symbol ?? null,
+    name: item.content?.metadata?.name ?? null,
+    logoUri: item.content?.links?.image ?? null,
+    priceUsd,
+    valueUsd: tokenInfo.price_info?.total_price ?? null,
+    mintExtensions: item.mint_extensions ?? null,
+  };
+}
+
+/**
+ * Fetches every fungible token balance (SPL + Token-2022) for a public wallet
+ * address, including provider-reported USD prices. Most wallets fit in one
+ * Helius DAS call; `truncated: true` means the wallet has more raw assets
+ * than MAX_PAGES * PAGE_LIMIT and some were not scanned (blueprint §16 "huge
+ * wallet" fixture) — confirmed live: ordinary wallets never hit this, but a
+ * known spam-magnet address silently lost ~83% of its tokens before this fix.
+ */
+export async function fetchWalletFungibleTokens(
+  ownerAddress: string,
+  apiKey: string,
+): Promise<{ tokens: WalletToken[]; truncated: boolean }> {
+  const firstPage = await fetchPage(ownerAddress, apiKey, 1);
+
+  let rawItems = firstPage;
+  let truncated = false;
+
+  if (firstPage.length === PAGE_LIMIT) {
+    // First page is full — there may be more. Pages are independent offsets,
+    // so fetch the rest of the capped range in parallel rather than paying
+    // one round trip per page sequentially.
+    const rest = await Promise.all(
+      Array.from({ length: MAX_PAGES - 1 }, (_, i) => fetchPage(ownerAddress, apiKey, i + 2)),
+    );
+
+    for (const page of rest) {
+      rawItems = rawItems.concat(page);
+      if (page.length < PAGE_LIMIT) break; // found the wallet's true end within the cap
+    }
+
+    const lastFetchedPage = rest[rest.length - 1];
+    if (lastFetchedPage && lastFetchedPage.length === PAGE_LIMIT) {
+      truncated = true; // even the last page in our cap was full — more may exist
+    }
+  }
+
+  const tokens = rawItems
     .filter((item) => item.interface === "FungibleToken" || item.interface === "FungibleAsset")
-    .map((item): WalletToken => {
-      const tokenInfo = item.token_info ?? {};
-      const decimals = tokenInfo.decimals ?? 0;
-      const rawBalance = tokenInfo.balance ?? 0;
-      const balance = decimals > 0 ? rawBalance / 10 ** decimals : rawBalance;
-      const priceUsd = tokenInfo.price_info?.price_per_token ?? null;
+    .map(toWalletToken);
 
-      return {
-        mint: item.id,
-        tokenProgram: tokenInfo.token_program ?? "unknown",
-        balance,
-        decimals,
-        symbol: item.content?.metadata?.symbol ?? tokenInfo.symbol ?? null,
-        name: item.content?.metadata?.name ?? null,
-        logoUri: item.content?.links?.image ?? null,
-        priceUsd,
-        valueUsd: tokenInfo.price_info?.total_price ?? null,
-        mintExtensions: item.mint_extensions ?? null,
-      };
-    });
+  return { tokens, truncated };
 }
