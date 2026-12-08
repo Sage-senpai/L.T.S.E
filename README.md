@@ -34,13 +34,15 @@ product/technical spec.
       attention ranking
 - [x] Token drawer + "Explain this badge" (LLM-optional — falls back to a
       grounded template when `ANTHROPIC_API_KEY` isn't set)
-- [x] Assessment ledger writes + badge history (requires Supabase keys to be set;
-      degrades gracefully to "not configured" otherwise)
+- [x] Assessment ledger writes + badge history — Supabase is live and
+      verified writing real rows (tokens, token_classes, metric_snapshots,
+      score_history, badge_states, assessment_ledger); degrades gracefully
+      to "not configured" if the keys are ever removed
+- [x] Filters UI (badge colour, liquidity band, freshness) with hidden-count
+      display
 - [ ] Liquidity-collapse critical flag needs ~24h of real snapshot history to
-      fire for the first time per token — set up Supabase keys early so the
-      history clock starts now, not on demo day
-- [ ] Filters UI (badge colour, liquidity band, freshness) — ranking already
-      works, filter chips not built yet
+      fire for the first time per token — the history clock started on
+      2026-12-08, now that Supabase is wired in
 
 Never commit `.env.local` or paste real API keys anywhere outside it — an entry
 with leaked keys is disqualified from the hackathon.
