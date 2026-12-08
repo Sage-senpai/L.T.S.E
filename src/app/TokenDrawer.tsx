@@ -1,0 +1,222 @@
+"use client";
+
+import { useEffect, useState } from "react";
+
+export interface DrawerHolding {
+  mint: string;
+  symbol: string | null;
+  name: string | null;
+  balance: number;
+  priceUsd: number | null;
+  valueUsd: number | null;
+  tokenClass: string;
+  badge: "green" | "yellow" | "red" | "grey";
+  reasonCodes: string[];
+  criticalFlags: string[];
+  isStale: boolean;
+  coverage: number;
+  liquidityChangePct24h: number | null;
+  market: {
+    totalLiquidityUsd: number | null;
+    volume24hUsd: number | null;
+    fdvUsd: number | null;
+  } | null;
+  security: {
+    mintAuthorityEnabled: boolean;
+    freezeAuthorityEnabled: boolean;
+    concerningExtensions: string[];
+    tokenProgram: string;
+  } | null;
+}
+
+interface BadgeEvent {
+  assessedAt: string;
+  badge: string;
+  reasonCodes: string[];
+}
+
+const BADGE_LABEL: Record<DrawerHolding["badge"], string> = {
+  green: "Healthy signals observed",
+  yellow: "Mixed or limited evidence",
+  red: "High detected risk",
+  grey: "Not enough evidence",
+};
+
+function fmtUsd(n: number | null | undefined): string {
+  if (n == null) return "unavailable";
+  return `$${n.toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
+}
+
+export function TokenDrawer({ holding, onClose }: { holding: DrawerHolding; onClose: () => void }) {
+  const [history, setHistory] = useState<BadgeEvent[] | null>(null);
+  const [historyAvailable, setHistoryAvailable] = useState(true);
+  const [explanation, setExplanation] = useState<string | null>(null);
+  const [explaining, setExplaining] = useState(false);
+
+  useEffect(() => {
+    setHistory(null);
+    setExplanation(null);
+    fetch(`/api/token/${holding.mint}`)
+      .then((r) => r.json())
+      .then((d) => {
+        setHistory(d.history ?? []);
+        setHistoryAvailable(Boolean(d.historyAvailable));
+      })
+      .catch(() => {
+        setHistory([]);
+        setHistoryAvailable(false);
+      });
+  }, [holding.mint]);
+
+  async function explain() {
+    setExplaining(true);
+    try {
+      const res = await fetch(`/api/token/${holding.mint}/explain`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          symbol: holding.symbol,
+          badge: holding.badge,
+          reasonCodes: holding.reasonCodes,
+          criticalFlags: holding.criticalFlags,
+          tokenClass: holding.tokenClass,
+          isStale: holding.isStale,
+          coverage: holding.coverage,
+          liquidityUsd: holding.market?.totalLiquidityUsd ?? null,
+          liquidityChangePct24h: holding.liquidityChangePct24h,
+          volume24hUsd: holding.market?.volume24hUsd ?? null,
+          priceUsd: holding.priceUsd,
+          mintAuthorityEnabled: holding.security?.mintAuthorityEnabled ?? null,
+          freezeAuthorityEnabled: holding.security?.freezeAuthorityEnabled ?? null,
+          concerningExtensions: holding.security?.concerningExtensions ?? null,
+        }),
+      });
+      const data = await res.json();
+      setExplanation(data.explanation ?? "Explanation unavailable right now.");
+    } catch {
+      setExplanation("Explanation unavailable right now — the provider may be down.");
+    } finally {
+      setExplaining(false);
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex justify-end bg-black/30" onClick={onClose}>
+      <div
+        className="flex h-full w-full max-w-md flex-col gap-4 overflow-y-auto bg-white p-6 shadow-xl dark:bg-zinc-950"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-start justify-between">
+          <div>
+            <h2 className="text-xl font-semibold">{holding.symbol ?? holding.mint.slice(0, 6)}</h2>
+            <p className="text-xs text-zinc-500">{holding.name}</p>
+            <p className="mt-1 font-mono text-[10px] text-zinc-400">{holding.mint}</p>
+          </div>
+          <button onClick={onClose} className="text-sm text-zinc-500 hover:text-zinc-900 dark:hover:text-white">
+            Close
+          </button>
+        </div>
+
+        <div className="rounded border border-zinc-200 p-3 dark:border-zinc-800">
+          <p className="font-medium">{BADGE_LABEL[holding.badge]}</p>
+          {holding.isStale && <p className="text-xs text-amber-600">Data is stale</p>}
+          <ul className="mt-1 list-disc pl-4 text-sm text-zinc-600 dark:text-zinc-400">
+            {holding.reasonCodes.map((r, i) => (
+              <li key={i}>{r}</li>
+            ))}
+          </ul>
+          <p className="mt-1 text-xs text-zinc-400">
+            Evidence coverage: {Math.round(holding.coverage * 100)}%
+          </p>
+        </div>
+
+        {holding.tokenClass === "assessable" && (
+          <div className="rounded border border-zinc-200 p-3 text-sm dark:border-zinc-800">
+            <h3 className="mb-2 font-medium">Market evidence</h3>
+            <dl className="grid grid-cols-2 gap-y-1 text-zinc-600 dark:text-zinc-400">
+              <dt>Price</dt>
+              <dd className="text-right">{fmtUsd(holding.priceUsd)}</dd>
+              <dt>Liquidity</dt>
+              <dd className="text-right">{fmtUsd(holding.market?.totalLiquidityUsd)}</dd>
+              <dt>24h change</dt>
+              <dd className="text-right">
+                {holding.liquidityChangePct24h != null
+                  ? `${holding.liquidityChangePct24h >= 0 ? "+" : ""}${holding.liquidityChangePct24h.toFixed(1)}%`
+                  : "tracking started"}
+              </dd>
+              <dt>24h volume</dt>
+              <dd className="text-right">{fmtUsd(holding.market?.volume24hUsd)}</dd>
+              <dt>FDV</dt>
+              <dd className="text-right">{fmtUsd(holding.market?.fdvUsd)}</dd>
+            </dl>
+
+            <h3 className="mb-2 mt-3 font-medium">Security (on-chain)</h3>
+            <dl className="grid grid-cols-2 gap-y-1 text-zinc-600 dark:text-zinc-400">
+              <dt>Mint authority</dt>
+              <dd className="text-right">
+                {holding.security?.mintAuthorityEnabled == null
+                  ? "unavailable"
+                  : holding.security.mintAuthorityEnabled
+                    ? "enabled"
+                    : "disabled"}
+              </dd>
+              <dt>Freeze authority</dt>
+              <dd className="text-right">
+                {holding.security?.freezeAuthorityEnabled == null
+                  ? "unavailable"
+                  : holding.security.freezeAuthorityEnabled
+                    ? "enabled"
+                    : "disabled"}
+              </dd>
+            </dl>
+            {holding.security && holding.security.concerningExtensions.length > 0 && (
+              <p className="mt-1 text-xs text-red-600">
+                Extensions of concern: {holding.security.concerningExtensions.join(", ")}
+              </p>
+            )}
+          </div>
+        )}
+
+        <div className="rounded border border-zinc-200 p-3 text-sm dark:border-zinc-800">
+          <h3 className="mb-2 font-medium">History</h3>
+          {history === null ? (
+            <p className="text-zinc-400">Loading…</p>
+          ) : !historyAvailable ? (
+            <p className="text-zinc-400">
+              Persistence isn&apos;t configured yet — history will appear once Supabase is wired up.
+            </p>
+          ) : history.length === 0 ? (
+            <p className="text-zinc-400">Tracking started — not enough history yet for this token.</p>
+          ) : (
+            <ul className="flex flex-col gap-1 text-xs text-zinc-600 dark:text-zinc-400">
+              {history.map((h, i) => (
+                <li key={i}>
+                  {new Date(h.assessedAt).toLocaleString()} — {h.badge}
+                  {h.reasonCodes[0] ? ` (${h.reasonCodes[0]})` : ""}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+
+        <div className="rounded border border-zinc-200 p-3 text-sm dark:border-zinc-800">
+          <div className="flex items-center justify-between">
+            <h3 className="font-medium">Explain this badge</h3>
+            <button
+              onClick={explain}
+              disabled={explaining}
+              className="rounded bg-black px-3 py-1 text-xs font-medium text-white disabled:opacity-40 dark:bg-white dark:text-black"
+            >
+              {explaining ? "Thinking…" : "Explain"}
+            </button>
+          </div>
+          {explanation && <p className="mt-2 text-zinc-600 dark:text-zinc-400">{explanation}</p>}
+        </div>
+
+        <p className="text-[11px] text-zinc-400">
+          LTSE is decision support, not a safety guarantee. Data by Coingecko API + Helius + Solana RPC.
+        </p>
+      </div>
+    </div>
+  );
+}

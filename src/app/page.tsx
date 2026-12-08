@@ -1,20 +1,9 @@
 "use client";
 
 import { useState } from "react";
+import { TokenDrawer, type DrawerHolding } from "./TokenDrawer";
 
-interface Holding {
-  mint: string;
-  symbol: string | null;
-  name: string | null;
-  balance: number;
-  priceUsd: number | null;
-  valueUsd: number | null;
-  tokenClass: string;
-  badge: "green" | "yellow" | "red" | "grey";
-  reasonCodes: string[];
-  isStale: boolean;
-  market: { totalLiquidityUsd: number | null } | null;
-}
+type Holding = DrawerHolding;
 
 interface ScanResult {
   address: string;
@@ -43,6 +32,7 @@ export default function Home() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<ScanResult | null>(null);
+  const [selected, setSelected] = useState<Holding | null>(null);
 
   async function scan(e: React.FormEvent) {
     e.preventDefault();
@@ -116,7 +106,11 @@ export default function Home() {
             </p>
             <ul className="flex flex-col divide-y divide-zinc-200 dark:divide-zinc-800">
               {ranked.map((h) => (
-                <li key={h.mint} className="flex items-start gap-3 py-3">
+                <li
+                  key={h.mint}
+                  onClick={() => setSelected(h)}
+                  className="flex cursor-pointer items-start gap-3 py-3 hover:bg-zinc-100 dark:hover:bg-zinc-900"
+                >
                   <span
                     title={BADGE_LABEL[h.badge]}
                     className={`mt-1 h-3 w-3 shrink-0 rounded-full ring-2 ring-white dark:ring-black ${BADGE_STYLE[h.badge]}`}
@@ -148,6 +142,8 @@ export default function Home() {
           </div>
         )}
       </main>
+
+      {selected && <TokenDrawer holding={selected} onClose={() => setSelected(null)} />}
     </div>
   );
 }

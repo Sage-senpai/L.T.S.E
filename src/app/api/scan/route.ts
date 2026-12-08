@@ -3,6 +3,7 @@ import { fetchWalletFungibleTokens, HELIUS_RPC_URL } from "@/lib/helius";
 import { getTokenMarketInfo, type TokenMarketInfo } from "@/lib/coingecko";
 import { getMintSecurityInfo, type MintSecurityInfo } from "@/lib/solana";
 import { resolveBadge, type TokenClass } from "@/lib/badge";
+import { recordAssessment, getLiquidityChangePct24h } from "@/lib/snapshots";
 
 // Native SOL + major stablecoins/LSTs: not scored by the long-tail model (blueprint §4.4).
 const ESTABLISHED_MINTS = new Set([
@@ -75,37 +76,63 @@ export async function POST(request: NextRequest) {
     }),
   );
 
-  const holdings = provisional.map((t) => {
-    const assessment = assessments.get(t.mint);
-    const hasMarketEvidence = t.priceUsd !== null || assessment?.market != null;
+  const holdings = await Promise.all(
+    provisional.map(async (t) => {
+      const assessment = assessments.get(t.mint);
+      const hasMarketEvidence = t.priceUsd !== null || assessment?.market != null;
 
-    const finalClass: TokenClass =
-      t.tokenClass === "established"
-        ? "established"
-        : hasMarketEvidence
-          ? "assessable"
-          : "possible_spam"; // inferred only — no pool/price found anywhere we looked
+      const finalClass: TokenClass =
+        t.tokenClass === "established"
+          ? "established"
+          : hasMarketEvidence
+            ? "assessable"
+            : "possible_spam"; // inferred only — no pool/price found anywhere we looked
 
-    const badgeResult = resolveBadge({
-      tokenClass: finalClass,
-      mintAuthorityEnabled: assessment?.security?.mintAuthorityEnabled ?? null,
-      freezeAuthorityEnabled: assessment?.security?.freezeAuthorityEnabled ?? null,
-      concerningExtensions: assessment?.security?.concerningExtensions ?? null,
-      liquidityUsd: assessment?.market?.totalLiquidityUsd ?? null,
-      liquidityChangePct24h: null, // needs our own snapshot history (day 3+), not a single read
-      dataAgeMinutes: assessment?.market ? 0 : null, // live call just made; stored snapshots carry real age
-      staleThresholdMinutes: STALE_THRESHOLD_MINUTES,
-      unavailableThresholdMinutes: UNAVAILABLE_THRESHOLD_MINUTES,
-    });
+      // Real trend, not a guess: compares our own stored snapshots, so it's
+      // null until two observations ~24h apart actually exist for this mint.
+      const liquidityChangePct24h =
+        finalClass === "assessable" ? await getLiquidityChangePct24h(t.mint) : null;
 
-    return {
-      ...t,
-      tokenClass: finalClass,
-      ...badgeResult,
-      market: assessment?.market ?? null,
-      security: assessment?.security ?? null,
-    };
-  });
+      const badgeResult = resolveBadge({
+        tokenClass: finalClass,
+        mintAuthorityEnabled: assessment?.security?.mintAuthorityEnabled ?? null,
+        freezeAuthorityEnabled: assessment?.security?.freezeAuthorityEnabled ?? null,
+        concerningExtensions: assessment?.security?.concerningExtensions ?? null,
+        liquidityUsd: assessment?.market?.totalLiquidityUsd ?? null,
+        liquidityChangePct24h,
+        dataAgeMinutes: assessment?.market ? 0 : null, // live call just made; stored snapshots carry real age
+        staleThresholdMinutes: STALE_THRESHOLD_MINUTES,
+        unavailableThresholdMinutes: UNAVAILABLE_THRESHOLD_MINUTES,
+      });
+
+      if (finalClass === "assessable") {
+        await recordAssessment({
+          token: {
+            mint: t.mint,
+            name: t.name,
+            symbol: t.symbol,
+            decimals: t.decimals,
+            tokenProgram: t.tokenProgram,
+          },
+          tokenClass: finalClass,
+          market: assessment?.market ?? null,
+          security: assessment?.security ?? null,
+          badge: badgeResult.badge,
+          reasonCodes: badgeResult.reasonCodes,
+          criticalFlags: badgeResult.criticalFlags,
+        });
+      }
+
+      return {
+        ...t,
+        tokenClass: finalClass,
+        ...badgeResult,
+        liquidityChangePct24h,
+        market: assessment?.market ?? null,
+        security: assessment?.security ?? null,
+      };
+    }),
+  );
 
   return NextResponse.json({
     address,
