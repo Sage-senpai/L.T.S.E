@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { truncateDisplay } from "@/lib/display";
 
 export interface DrawerHolding {
   mint: string;
@@ -108,8 +109,10 @@ export function TokenDrawer({ holding, onClose }: { holding: DrawerHolding; onCl
       >
         <div className="flex items-start justify-between">
           <div>
-            <h2 className="text-xl font-semibold">{holding.symbol ?? holding.mint.slice(0, 6)}</h2>
-            <p className="text-xs text-zinc-500">{holding.name}</p>
+            <h2 className="text-xl font-semibold">
+              {truncateDisplay(holding.symbol) ?? holding.mint.slice(0, 6)}
+            </h2>
+            <p className="text-xs text-zinc-500">{truncateDisplay(holding.name, 60)}</p>
             <p className="mt-1 font-mono text-[10px] text-zinc-400">{holding.mint}</p>
           </div>
           <button onClick={onClose} className="text-sm text-zinc-500 hover:text-zinc-900 dark:hover:text-white">

@@ -1,9 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { TokenDrawer, type DrawerHolding } from "./TokenDrawer";
+import { truncateDisplay } from "@/lib/display";
 
 type Holding = DrawerHolding;
+type Badge = Holding["badge"];
+type LiquidityBand = "high" | "medium" | "low" | "unavailable";
+type Freshness = "fresh" | "stale";
 
 interface ScanResult {
   address: string;
@@ -13,19 +17,39 @@ interface ScanResult {
   holdings: Holding[];
 }
 
-const BADGE_STYLE: Record<Holding["badge"], string> = {
+const BADGE_STYLE: Record<Badge, string> = {
   green: "bg-emerald-500",
   yellow: "bg-amber-500",
   red: "bg-red-500",
   grey: "bg-zinc-400",
 };
 
-const BADGE_LABEL: Record<Holding["badge"], string> = {
+const BADGE_LABEL: Record<Badge, string> = {
   green: "healthy signals observed",
   yellow: "mixed or limited evidence",
   red: "high detected risk",
   grey: "not enough evidence",
 };
+
+const ALL_BADGES: Badge[] = ["red", "yellow", "grey", "green"];
+
+function liquidityBand(h: Holding): LiquidityBand {
+  const liq = h.market?.totalLiquidityUsd;
+  if (liq == null) return "unavailable";
+  if (liq >= 50_000) return "high";
+  if (liq >= 1_000) return "medium";
+  return "low";
+}
+
+function freshness(h: Holding): Freshness {
+  return h.isStale ? "stale" : "fresh";
+}
+
+function toggle<T>(set: Set<T>, value: T): Set<T> {
+  const next = new Set(set);
+  next.has(value) ? next.delete(value) : next.add(value);
+  return next;
+}
 
 export default function Home() {
   const [address, setAddress] = useState("");
@@ -34,11 +58,18 @@ export default function Home() {
   const [result, setResult] = useState<ScanResult | null>(null);
   const [selected, setSelected] = useState<Holding | null>(null);
 
+  const [badgeFilter, setBadgeFilter] = useState<Set<Badge>>(new Set());
+  const [liquidityFilter, setLiquidityFilter] = useState<Set<LiquidityBand>>(new Set());
+  const [freshnessFilter, setFreshnessFilter] = useState<Set<Freshness>>(new Set());
+
   async function scan(e: React.FormEvent) {
     e.preventDefault();
     setLoading(true);
     setError(null);
     setResult(null);
+    setBadgeFilter(new Set());
+    setLiquidityFilter(new Set());
+    setFreshnessFilter(new Set());
     try {
       const res = await fetch("/api/scan", {
         method: "POST",
@@ -58,14 +89,25 @@ export default function Home() {
     }
   }
 
-  const ranked = result
-    ? [...result.holdings].sort((a, b) => {
-        const weight = { red: 1, grey: 0.6, yellow: 0.4, green: 0.1 } as const;
-        const scoreA = (a.valueUsd ?? 0) * weight[a.badge];
-        const scoreB = (b.valueUsd ?? 0) * weight[b.badge];
-        return scoreB - scoreA;
-      })
-    : [];
+  // Ranking never hides tokens — it only orders them. Filters are the only
+  // thing that hides, and the hidden count is always shown (blueprint §5.3).
+  const ranked = useMemo(() => {
+    if (!result) return [];
+    const weight = { red: 1, grey: 0.6, yellow: 0.4, green: 0.1 } as const;
+    return [...result.holdings].sort((a, b) => {
+      const scoreA = (a.valueUsd ?? 0) * weight[a.badge];
+      const scoreB = (b.valueUsd ?? 0) * weight[b.badge];
+      return scoreB - scoreA;
+    });
+  }, [result]);
+
+  const visible = ranked.filter((h) => {
+    if (badgeFilter.size > 0 && !badgeFilter.has(h.badge)) return false;
+    if (liquidityFilter.size > 0 && !liquidityFilter.has(liquidityBand(h))) return false;
+    if (freshnessFilter.size > 0 && !freshnessFilter.has(freshness(h))) return false;
+    return true;
+  });
+  const hiddenCount = ranked.length - visible.length;
 
   return (
     <div className="min-h-screen bg-zinc-50 p-8 font-sans dark:bg-black">
@@ -104,8 +146,60 @@ export default function Home() {
               scan) · data as of {new Date(result.asOf).toLocaleTimeString()} · Data by
               Coingecko API + Helius
             </p>
+
+            <div className="flex flex-wrap gap-2">
+              {ALL_BADGES.map((b) => (
+                <button
+                  key={b}
+                  onClick={() => setBadgeFilter((s) => toggle(s, b))}
+                  className={`flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs ${
+                    badgeFilter.has(b)
+                      ? "border-black bg-black text-white dark:border-white dark:bg-white dark:text-black"
+                      : "border-zinc-300 text-zinc-600 dark:border-zinc-700 dark:text-zinc-400"
+                  }`}
+                >
+                  <span className={`h-2 w-2 rounded-full ${BADGE_STYLE[b]}`} />
+                  {b}
+                </button>
+              ))}
+              <span className="mx-1 w-px self-stretch bg-zinc-300 dark:bg-zinc-700" />
+              {(["high", "medium", "low", "unavailable"] as LiquidityBand[]).map((band) => (
+                <button
+                  key={band}
+                  onClick={() => setLiquidityFilter((s) => toggle(s, band))}
+                  className={`rounded-full border px-3 py-1 text-xs ${
+                    liquidityFilter.has(band)
+                      ? "border-black bg-black text-white dark:border-white dark:bg-white dark:text-black"
+                      : "border-zinc-300 text-zinc-600 dark:border-zinc-700 dark:text-zinc-400"
+                  }`}
+                >
+                  {band} liquidity
+                </button>
+              ))}
+              <span className="mx-1 w-px self-stretch bg-zinc-300 dark:bg-zinc-700" />
+              {(["fresh", "stale"] as Freshness[]).map((f) => (
+                <button
+                  key={f}
+                  onClick={() => setFreshnessFilter((s) => toggle(s, f))}
+                  className={`rounded-full border px-3 py-1 text-xs ${
+                    freshnessFilter.has(f)
+                      ? "border-black bg-black text-white dark:border-white dark:bg-white dark:text-black"
+                      : "border-zinc-300 text-zinc-600 dark:border-zinc-700 dark:text-zinc-400"
+                  }`}
+                >
+                  {f}
+                </button>
+              ))}
+            </div>
+
+            {hiddenCount > 0 && (
+              <p className="text-xs text-zinc-400">
+                {hiddenCount} token{hiddenCount === 1 ? "" : "s"} hidden by filters
+              </p>
+            )}
+
             <ul className="flex flex-col divide-y divide-zinc-200 dark:divide-zinc-800">
-              {ranked.map((h) => (
+              {visible.map((h) => (
                 <li
                   key={h.mint}
                   onClick={() => setSelected(h)}
@@ -118,7 +212,7 @@ export default function Home() {
                   <div className="flex flex-1 flex-col">
                     <div className="flex items-center justify-between">
                       <span className="font-medium">
-                        {h.symbol ?? h.mint.slice(0, 4) + "…"}
+                        {truncateDisplay(h.symbol) ?? h.mint.slice(0, 4) + "…"}
                       </span>
                       <div className="text-right text-sm">
                         <div>
