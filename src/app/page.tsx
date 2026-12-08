@@ -1,8 +1,13 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { MotionConfig } from "framer-motion";
 import { TokenDrawer, type DrawerHolding } from "./TokenDrawer";
 import { truncateDisplay } from "@/lib/display";
+import { Hero, BadgeLegend } from "./components/Hero";
+import { StickyNav } from "./components/StickyNav";
+import { BackToTop } from "./components/BackToTop";
+import { MagneticButton } from "./components/MagneticButton";
 
 type Holding = DrawerHolding;
 type Badge = Holding["badge"];
@@ -112,8 +117,13 @@ export default function Home() {
   const hiddenCount = ranked.length - visible.length;
 
   return (
-    <div className="min-h-screen bg-zinc-50 p-8 font-sans dark:bg-black">
-      <main className="mx-auto flex max-w-2xl flex-col gap-6">
+    <MotionConfig reducedMotion="user">
+      <div className="min-h-screen bg-zinc-50 font-sans dark:bg-black">
+        <StickyNav />
+        <Hero />
+        <BadgeLegend />
+
+        <main id="scanner" className="mx-auto flex max-w-2xl flex-col gap-6 p-8">
         <header>
           <h1 className="text-2xl font-semibold tracking-tight">LTSE</h1>
           <p className="text-sm text-zinc-500">
@@ -130,13 +140,13 @@ export default function Home() {
             placeholder="Paste a public Solana wallet address"
             className="flex-1 rounded border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900"
           />
-          <button
+          <MagneticButton
             type="submit"
             disabled={loading || !address}
             className="rounded bg-black px-4 py-2 text-sm font-medium text-white disabled:opacity-40 dark:bg-white dark:text-black"
           >
             {loading ? "Scanning…" : "Scan"}
-          </button>
+          </MagneticButton>
         </form>
 
         {error && <p className="text-sm text-red-600">{error}</p>}
@@ -262,9 +272,11 @@ export default function Home() {
             </ul>
           </div>
         )}
-      </main>
+        </main>
 
-      {selected && <TokenDrawer holding={selected} onClose={() => setSelected(null)} />}
-    </div>
+        {selected && <TokenDrawer holding={selected} onClose={() => setSelected(null)} />}
+        <BackToTop />
+      </div>
+    </MotionConfig>
   );
 }
