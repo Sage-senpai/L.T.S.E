@@ -21,6 +21,7 @@ export interface DrawerHolding {
     totalLiquidityUsd: number | null;
     volume24hUsd: number | null;
     fdvUsd: number | null;
+    launchpadCompleted: boolean | null;
   } | null;
   security: {
     mintAuthorityEnabled: boolean;
@@ -151,7 +152,21 @@ export function TokenDrawer({ holding, onClose }: { holding: DrawerHolding; onCl
               <dd className="text-right">{fmtUsd(holding.market?.volume24hUsd)}</dd>
               <dt>FDV</dt>
               <dd className="text-right">{fmtUsd(holding.market?.fdvUsd)}</dd>
+              <dt>Launchpad</dt>
+              <dd className="text-right">
+                {holding.market?.launchpadCompleted == null
+                  ? "n/a"
+                  : holding.market.launchpadCompleted
+                    ? "Graduated to AMM pool"
+                    : "Still on bonding curve"}
+              </dd>
             </dl>
+            {holding.market?.launchpadCompleted === false && (
+              <p className="mt-1 text-xs text-amber-600">
+                Hasn&apos;t graduated from its launchpad bonding curve yet — liquidity is
+                typically thinner and less battle-tested than a token on a standard AMM pool.
+              </p>
+            )}
 
             <h3 className="mb-2 mt-3 font-medium">Security (on-chain)</h3>
             <dl className="grid grid-cols-2 gap-y-1 text-zinc-600 dark:text-zinc-400">
