@@ -24,11 +24,23 @@ product/technical spec.
 - [x] Minimal paste-address UI wired to the scan endpoint
 - [x] Supabase schema (tokens, token_classes, metric_snapshots, score_history,
       badge_states, assessment_ledger)
-- [ ] CoinGecko on-chain join (price history, `is_honeypot`, authorities, GT score)
-- [ ] Badge resolver (4 states, evaluation order, critical-flag overrides)
-- [ ] Holdings UI: badges, attention ranking, filters
-- [ ] Token drawer + "Explain this badge"
-- [ ] Assessment ledger writes
+- [x] CoinGecko on-chain join (price, liquidity, volume, launchpad status — verified
+      live; `is_honeypot` is NOT available at the Analyst plan tier despite docs
+      references, so security data comes from Solana RPC instead, see below)
+- [x] Solana RPC security check (mint/freeze authority, Token-2022 extensions of
+      concern) — verified live against real mints
+- [x] Badge resolver (4 states, evaluation order, critical-flag overrides)
+- [x] Holdings UI: badges (colored dots + reason codes), exposure-weighted
+      attention ranking
+- [x] Token drawer + "Explain this badge" (LLM-optional — falls back to a
+      grounded template when `ANTHROPIC_API_KEY` isn't set)
+- [x] Assessment ledger writes + badge history (requires Supabase keys to be set;
+      degrades gracefully to "not configured" otherwise)
+- [ ] Liquidity-collapse critical flag needs ~24h of real snapshot history to
+      fire for the first time per token — set up Supabase keys early so the
+      history clock starts now, not on demo day
+- [ ] Filters UI (badge colour, liquidity band, freshness) — ranking already
+      works, filter chips not built yet
 
 Never commit `.env.local` or paste real API keys anywhere outside it — an entry
 with leaked keys is disqualified from the hackathon.
