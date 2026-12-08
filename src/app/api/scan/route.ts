@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import bs58 from "bs58";
 import { fetchWalletFungibleTokens, HELIUS_RPC_URL } from "@/lib/helius";
 import { getTokenMarketInfo, type TokenMarketResult } from "@/lib/coingecko";
 import { getMintSecurityInfo, type MintSecurityInfo } from "@/lib/solana";
@@ -20,9 +21,26 @@ const ESTABLISHED_MINTS = new Set([
   "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", // USDC
   "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB", // USDT
   "J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn", // JitoSOL — verified live via real wallet scan
+  // EURC — Circle's regulated Euro stablecoin. Address verified against
+  // Circle's official developer docs (developers.circle.com/stablecoins/
+  // eurc-contract-addresses), 2026-12-08. Same class of false positive as
+  // JitoSOL: a regulated issuer legitimately keeps mint/freeze authority for
+  // compliance and redemption, which isn't the risk signal it is for an
+  // anonymous long-tail token.
+  "HzwqbKZw8HxMN6bF2yFZNrht3c2iXXzpKcFu7uBEDKtr", // EURC
 ]);
 
-const SOLANA_ADDRESS_RE = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+// Charset/length regex alone isn't enough — plenty of strings pass it without
+// decoding to a real 32-byte pubkey (confirmed live during QA: such a string
+// reached Helius and came back as a generic provider error, misleadingly
+// reported to the user as "provider unavailable" instead of "bad address").
+function isValidSolanaAddress(address: string): boolean {
+  try {
+    return bs58.decode(address).length === 32;
+  } catch {
+    return false;
+  }
+}
 
 // Quota guard (blueprint §8.3): cap live per-token provider joins per scan.
 const MAX_ASSESSED_PER_SCAN = 15;
@@ -47,7 +65,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
   }
 
-  if (!address || !SOLANA_ADDRESS_RE.test(address)) {
+  if (!address || !isValidSolanaAddress(address)) {
     return NextResponse.json({ error: "Provide a valid public Solana address" }, { status: 400 });
   }
 
@@ -122,6 +140,7 @@ export async function POST(request: NextRequest) {
         concerningExtensions: assessment?.security?.concerningExtensions ?? null,
         liquidityUsd: marketData?.totalLiquidityUsd ?? null,
         liquidityChangePct24h,
+        volume24hUsd: marketData?.volume24hUsd ?? null,
         dataAgeMinutes: marketData ? 0 : null, // live call just made; stored snapshots carry real age
         staleThresholdMinutes: STALE_THRESHOLD_MINUTES,
         unavailableThresholdMinutes: UNAVAILABLE_THRESHOLD_MINUTES,

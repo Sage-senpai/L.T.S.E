@@ -15,6 +15,9 @@ export interface BadgeInput {
   // Liquidity Health (CoinGecko)
   liquidityUsd: number | null; // null = unavailable
   liquidityChangePct24h: number | null; // negative = declined
+  // Market Activity (CoinGecko) — minimal slice: distinguishes genuinely zero
+  // trading from "we don't have this number" (null stays neutral; 0 does not).
+  volume24hUsd: number | null;
   // Freshness
   dataAgeMinutes: number | null;
   staleThresholdMinutes: number;
@@ -108,11 +111,18 @@ export function resolveBadge(input: BadgeInput): BadgeResult {
     return { badge: "grey", reasonCodes, criticalFlags, isStale: true, coverage };
   }
 
-  // 5/6/7: with only two live dimensions in this slice, treat low liquidity as
-  // the yellow/green split; a fuller Market Health composite lands once Market
-  // Activity + Growth Momentum are wired in.
+  // 5/6/7: with only two required dimensions in this slice, treat low
+  // liquidity or confirmed-zero activity as the yellow/green split; a fuller
+  // Market Health composite lands once Market Activity + Growth Momentum are
+  // fully wired in. volume24hUsd === 0 is a real, confirmed reading (not
+  // "unavailable") — found live during QA: a token with leftover liquidity
+  // but zero trades for 24h was badging green with no activity check at all.
   if (input.liquidityUsd !== null && input.liquidityUsd < 1000) {
     reasonCodes.push("Liquidity very low for this cohort");
+    return { badge: "yellow", reasonCodes, criticalFlags, isStale, coverage };
+  }
+  if (input.volume24hUsd === 0) {
+    reasonCodes.push("No trading activity in the last 24h");
     return { badge: "yellow", reasonCodes, criticalFlags, isStale, coverage };
   }
 
