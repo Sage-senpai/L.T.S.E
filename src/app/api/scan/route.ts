@@ -4,7 +4,12 @@ import { fetchWalletFungibleTokens, HELIUS_RPC_URL } from "@/lib/helius";
 import { getTokenMarketInfo, type TokenMarketResult } from "@/lib/coingecko";
 import { getMintSecurityInfo, type MintSecurityInfo } from "@/lib/solana";
 import { resolveBadge, type TokenClass } from "@/lib/badge";
-import { recordAssessment, getLiquidityChangePct24h } from "@/lib/snapshots";
+import {
+  recordAssessment,
+  getLiquidityChangePct24h,
+  getLatestMarketSnapshot,
+  type StoredMarketSnapshot,
+} from "@/lib/snapshots";
 
 // Native SOL + major stablecoins/LSTs: not scored by the long-tail model (blueprint §4.4).
 // Liquid staking tokens legitimately retain mint authority by design (new
@@ -94,7 +99,10 @@ export async function POST(request: NextRequest) {
     .sort((a, b) => (b.valueUsd ?? 0) - (a.valueUsd ?? 0))
     .slice(0, MAX_ASSESSED_PER_SCAN);
 
-  const assessments = new Map<string, { market: TokenMarketResult; security: MintSecurityInfo | null }>();
+  const assessments = new Map<
+    string,
+    { market: TokenMarketResult; security: MintSecurityInfo | null; fallbackSnapshot: StoredMarketSnapshot | null }
+  >();
   await Promise.all(
     toAssess.map(async (t) => {
       const [market, security] = await Promise.all([
@@ -106,13 +114,39 @@ export async function POST(request: NextRequest) {
         ),
         getMintSecurityInfo(t.mint, HELIUS_RPC_URL(heliusKey)).catch(() => null),
       ]);
-      assessments.set(t.mint, { market, security });
+      // Stale-provider resilience (blueprint §16 fixture): a live CoinGecko
+      // failure shouldn't instantly drop the token to "unavailable" if we
+      // have a recent-enough cached reading — fall back to it and let the
+      // badge resolver grade its real age instead.
+      const fallbackSnapshot =
+        market.status === "error" ? await getLatestMarketSnapshot(t.mint).catch(() => null) : null;
+      assessments.set(t.mint, { market, security, fallbackSnapshot });
     }),
   );
   const holdings = await Promise.all(
     provisional.map(async (t) => {
       const assessment = assessments.get(t.mint);
-      const marketData = assessment?.market.status === "found" ? assessment.market.data : null;
+      let marketData = assessment?.market.status === "found" ? assessment.market.data : null;
+
+      // When the live call failed but we have a cached snapshot, use it —
+      // graded on its real age — instead of treating the token as unassessed.
+      let dataAgeMinutes: number | null = marketData ? 0 : null;
+      let usingFallbackSnapshot = false;
+      if (!marketData && assessment?.fallbackSnapshot) {
+        const snap = assessment.fallbackSnapshot;
+        marketData = {
+          mint: t.mint,
+          priceUsd: snap.priceUsd,
+          fdvUsd: null,
+          marketCapUsd: null,
+          totalLiquidityUsd: snap.liquidityUsd,
+          volume24hUsd: snap.volume24hUsd,
+          topPoolId: null,
+          launchpadCompleted: null,
+        };
+        dataAgeMinutes = (Date.now() - new Date(snap.observedAt).getTime()) / 60_000;
+        usingFallbackSnapshot = true;
+      }
 
       // Provider errors must never read as spam evidence (blueprint §5.1): only a
       // confirmed 404 ("not_found") or a genuinely unassessed token can lead there,
@@ -141,16 +175,19 @@ export async function POST(request: NextRequest) {
         liquidityUsd: marketData?.totalLiquidityUsd ?? null,
         liquidityChangePct24h,
         volume24hUsd: marketData?.volume24hUsd ?? null,
-        dataAgeMinutes: marketData ? 0 : null, // live call just made; stored snapshots carry real age
+        dataAgeMinutes,
         staleThresholdMinutes: STALE_THRESHOLD_MINUTES,
         unavailableThresholdMinutes: UNAVAILABLE_THRESHOLD_MINUTES,
       });
 
-      // Only persist when we actually performed a lookup this scan — a
+      // Only persist when we actually performed a live lookup this scan — a
       // quota-skipped token (no `assessment`) has nothing new to record, and
       // writing an empty snapshot for it every scan would grow the table
-      // without adding information.
-      if (assessment) {
+      // without adding information. A fallback-snapshot read is also not a
+      // new observation: re-inserting the same old numbers under today's
+      // timestamp would corrupt the real observed_at history that
+      // getLiquidityChangePct24h relies on to measure elapsed time.
+      if (assessment && !usingFallbackSnapshot) {
         await recordAssessment({
           token: {
             mint: t.mint,
@@ -176,6 +213,7 @@ export async function POST(request: NextRequest) {
         liquidityChangePct24h,
         market: marketData,
         security: assessment?.security ?? null,
+        usingFallbackSnapshot,
       };
     }),
   );

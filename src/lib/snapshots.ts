@@ -184,6 +184,44 @@ export async function getLiquidityChangePct24h(mintAddress: string): Promise<num
   return ((latest.liquidity_usd - best.liquidity_usd) / best.liquidity_usd) * 100;
 }
 
+export interface StoredMarketSnapshot {
+  observedAt: string;
+  priceUsd: number | null;
+  liquidityUsd: number | null;
+  volume24hUsd: number | null;
+}
+
+/**
+ * Most recent stored market snapshot for a mint, regardless of age. Used only
+ * as a fallback when a live provider call fails this scan (blueprint §5.1 /
+ * §16 stale-provider fixture): rather than dropping the token to "unavailable"
+ * every time CoinGecko has a blip, the badge resolver can grade this cached
+ * reading on its real age — fresh, stale, or too old to use — instead of
+ * losing the assessment outright.
+ */
+export async function getLatestMarketSnapshot(mintAddress: string): Promise<StoredMarketSnapshot | null> {
+  if (!persistenceConfigured()) return null;
+
+  const supabase = supabaseServiceClient();
+  const { data, error } = await supabase
+    .from("metric_snapshots")
+    .select("observed_at, price_usd, liquidity_usd, volume_24h_usd")
+    .eq("chain", CHAIN)
+    .eq("mint_address", mintAddress)
+    .order("observed_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  if (error || !data) return null;
+
+  return {
+    observedAt: data.observed_at,
+    priceUsd: data.price_usd,
+    liquidityUsd: data.liquidity_usd,
+    volume24hUsd: data.volume_24h_usd,
+  };
+}
+
 export interface StoredBadgeEvent {
   assessedAt: string;
   badge: string;
