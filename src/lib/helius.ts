@@ -100,6 +100,62 @@ function toWalletToken(item: HeliusAsset): WalletToken {
   };
 }
 
+interface HeliusGetAssetResponse {
+  result?: HeliusAsset;
+  error?: { message?: string };
+}
+
+export interface MintMeta {
+  mint: string;
+  tokenProgram: string;
+  decimals: number;
+  symbol: string | null;
+  name: string | null;
+  logoUri: string | null;
+  priceUsd: number | null;
+}
+
+/**
+ * Metadata + Helius-reported price for a single mint, independent of any
+ * wallet holding it — the lookup "degen mode" relies on, where a user is
+ * checking a token they don't (yet) own.
+ */
+export async function fetchMintMeta(mint: string, apiKey: string): Promise<MintMeta | null> {
+  const response = await fetch(HELIUS_RPC_URL(apiKey), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      jsonrpc: "2.0",
+      id: "ltse-token-meta",
+      method: "getAsset",
+      params: { id: mint },
+    }),
+  });
+
+  if (!response.ok) {
+    throw new Error(`Helius request failed: ${response.status}`);
+  }
+
+  const data = (await response.json()) as HeliusGetAssetResponse;
+  if (data.error) {
+    throw new Error(`Helius error: ${data.error.message ?? "unknown"}`);
+  }
+
+  const item = data.result;
+  if (!item) return null;
+
+  const tokenInfo = item.token_info ?? {};
+  return {
+    mint,
+    tokenProgram: tokenInfo.token_program ?? "unknown",
+    decimals: tokenInfo.decimals ?? 0,
+    symbol: item.content?.metadata?.symbol ?? tokenInfo.symbol ?? null,
+    name: item.content?.metadata?.name ?? null,
+    logoUri: item.content?.links?.image ?? null,
+    priceUsd: tokenInfo.price_info?.price_per_token ?? null,
+  };
+}
+
 /**
  * Fetches every fungible token balance (SPL + Token-2022) for a public wallet
  * address, including provider-reported USD prices. Most wallets fit in one

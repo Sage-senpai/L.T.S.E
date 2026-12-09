@@ -71,6 +71,7 @@ function toggle<T>(set: Set<T>, value: T): Set<T> {
 
 export default function Home() {
   const { connected, publicKey } = useWallet();
+  const [mode, setMode] = useState<"wallet" | "token">("wallet");
   const [address, setAddress] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -105,6 +106,36 @@ export default function Home() {
       setError("Network error. The provider may be unavailable.");
     } finally {
       setLoading(false);
+    }
+  }
+
+  // "Degen mode": assess one token's mint directly, with no wallet or
+  // holding required — opens straight into the same drawer a scanned
+  // holding would, since the underlying evidence is identical either way.
+  async function lookupToken(e: React.FormEvent) {
+    e.preventDefault();
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/token/${address.trim()}`, { method: "POST" });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error ?? "Lookup failed");
+      } else {
+        setSelected(data);
+      }
+    } catch {
+      setError("Network error. The provider may be unavailable.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  function onSubmit(e: React.FormEvent) {
+    if (mode === "wallet") {
+      scan(e);
+    } else {
+      lookupToken(e);
     }
   }
 
@@ -147,19 +178,43 @@ export default function Home() {
             LTSE <span className="text-sm font-normal text-zinc-400 dark:text-zinc-500">/ɛl-tiː-ɛs-iː/</span>
           </h1>
           <p className="mt-1 text-sm leading-relaxed text-zinc-500">
-            Long-Tailed-Scan-Engine. Paste a public Solana address, read-only.
-            No transaction or signature is ever requested. LTSE is decision
-            support, not a safety guarantee.
+            {mode === "wallet"
+              ? "Long-Tailed-Scan-Engine. Paste a public Solana address, read-only. No transaction or signature is ever requested. LTSE is decision support, not a safety guarantee."
+              : "Degen mode. Paste any token's mint address to see its security and liquidity signals directly — you don't need to hold it."}
           </p>
         </header>
 
+        <div className="flex gap-1 font-mono text-[11px]">
+          {(["wallet", "token"] as const).map((m) => (
+            <button
+              key={m}
+              type="button"
+              onClick={() => {
+                setMode(m);
+                setError(null);
+              }}
+              className={`rounded-sm border px-2.5 py-1 transition-colors ${
+                mode === m
+                  ? "border-zinc-900 bg-zinc-900 text-zinc-50 dark:border-zinc-100 dark:bg-zinc-100 dark:text-zinc-900"
+                  : "border-zinc-300 text-zinc-600 hover:border-zinc-400 hover:text-zinc-900 dark:border-zinc-700 dark:text-zinc-400 dark:hover:border-zinc-600 dark:hover:text-zinc-100"
+              }`}
+            >
+              {m === "wallet" ? "scan a wallet" : "lookup a token (degen)"}
+            </button>
+          ))}
+        </div>
+
         <TiltCard tiltAmount={2} className="rounded-sm border border-zinc-200 bg-white p-1 dark:border-zinc-800 dark:bg-zinc-950">
-          <form onSubmit={scan} className="flex items-center gap-2 p-2">
+          <form onSubmit={onSubmit} className="flex items-center gap-2 p-2">
             <span className="shrink-0 pl-1 font-mono text-sm text-zinc-400 dark:text-zinc-600">$</span>
             <input
               value={address}
               onChange={(e) => setAddress(e.target.value)}
-              placeholder="paste a public solana wallet address"
+              placeholder={
+                mode === "wallet"
+                  ? "paste a public solana wallet address"
+                  : "paste a token mint address"
+              }
               className="flex-1 bg-transparent py-1.5 font-mono text-sm outline-none placeholder:text-zinc-400 dark:placeholder:text-zinc-600"
             />
             <MagneticButton
@@ -167,14 +222,14 @@ export default function Home() {
               disabled={loading || !address}
               className="shrink-0 rounded-sm bg-zinc-900 px-4 py-1.5 font-mono text-[13px] text-zinc-50 transition-colors hover:bg-zinc-700 disabled:opacity-40 disabled:hover:bg-zinc-900 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300 dark:disabled:hover:bg-zinc-100"
             >
-              {loading ? "scanning…" : "run"}
+              {loading ? (mode === "wallet" ? "scanning…" : "looking up…") : "run"}
             </MagneticButton>
           </form>
         </TiltCard>
 
         {error && <p className="font-mono text-sm text-red-600">[error] {error}</p>}
 
-        {result && (
+        {mode === "wallet" && result && (
           <div className="flex flex-col gap-3">
             <p className="text-xs text-zinc-500">
               {result.tokenCount} fungible tokens ({result.assessedCount} assessed this

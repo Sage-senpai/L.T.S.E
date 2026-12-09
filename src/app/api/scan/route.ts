@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import bs58 from "bs58";
+import { isValidSolanaAddress } from "@/lib/address";
 import { fetchWalletFungibleTokens, HELIUS_RPC_URL } from "@/lib/helius";
 import { getTokenMarketInfo, type TokenMarketResult } from "@/lib/coingecko";
 import { getMintSecurityInfo, type MintSecurityInfo } from "@/lib/solana";
@@ -10,42 +10,7 @@ import {
   getLatestMarketSnapshot,
   type StoredMarketSnapshot,
 } from "@/lib/snapshots";
-
-// Native SOL + major stablecoins/LSTs: not scored by the long-tail model (blueprint §4.4).
-// Liquid staking tokens legitimately retain mint authority by design (new
-// supply is minted on every stake) — without this allowlist entry, the badge
-// resolver's blanket "mint authority enabled -> red" rule would flag a
-// reputable, widely-held token as high risk, exactly the false-positive the
-// blueprint's §4.3 notes warn about. Found live during QA on 2026-12-08:
-// JitoSOL got badged red purely for this reason on a real wallet scan.
-// IMPORTANT: only add a mint here once its address is verified against a live
-// API response or official docs — never from memory. A wrong address here
-// would silently exempt an unrelated token from all scoring.
-const ESTABLISHED_MINTS = new Set([
-  "So11111111111111111111111111111111111111112", // wrapped SOL
-  "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", // USDC
-  "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB", // USDT
-  "J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn", // JitoSOL — verified live via real wallet scan
-  // EURC — Circle's regulated Euro stablecoin. Address verified against
-  // Circle's official developer docs (developers.circle.com/stablecoins/
-  // eurc-contract-addresses), 2026-12-08. Same class of false positive as
-  // JitoSOL: a regulated issuer legitimately keeps mint/freeze authority for
-  // compliance and redemption, which isn't the risk signal it is for an
-  // anonymous long-tail token.
-  "HzwqbKZw8HxMN6bF2yFZNrht3c2iXXzpKcFu7uBEDKtr", // EURC
-]);
-
-// Charset/length regex alone isn't enough — plenty of strings pass it without
-// decoding to a real 32-byte pubkey (confirmed live during QA: such a string
-// reached Helius and came back as a generic provider error, misleadingly
-// reported to the user as "provider unavailable" instead of "bad address").
-function isValidSolanaAddress(address: string): boolean {
-  try {
-    return bs58.decode(address).length === 32;
-  } catch {
-    return false;
-  }
-}
+import { ESTABLISHED_MINTS } from "@/lib/established-mints";
 
 // Quota guard (blueprint §8.3): cap live per-token provider joins per scan.
 const MAX_ASSESSED_PER_SCAN = 15;
