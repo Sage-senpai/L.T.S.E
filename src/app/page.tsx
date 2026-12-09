@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { MotionConfig } from "framer-motion";
+import { useWallet } from "@solana/wallet-adapter-react";
 import { TokenDrawer, type DrawerHolding } from "./TokenDrawer";
 import { truncateDisplay } from "@/lib/display";
 import { Hero, BadgeLegend } from "./components/Hero";
@@ -10,6 +11,7 @@ import { BackToTop } from "./components/BackToTop";
 import { MagneticButton } from "./components/MagneticButton";
 import { TiltCard } from "./components/TiltCard";
 import { Footer } from "./components/Footer";
+import { WalletPortfolio } from "./components/WalletPortfolio";
 
 type Holding = DrawerHolding;
 type Badge = Holding["badge"];
@@ -68,6 +70,7 @@ function toggle<T>(set: Set<T>, value: T): Set<T> {
 }
 
 export default function Home() {
+  const { connected, publicKey } = useWallet();
   const [address, setAddress] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -131,6 +134,12 @@ export default function Home() {
         <StickyNav />
         <Hero />
         <BadgeLegend />
+
+        {connected && publicKey && (
+          <div className="pb-16">
+            <WalletPortfolio address={publicKey.toBase58()} onSelect={setSelected} />
+          </div>
+        )}
 
         <main id="scanner" className="mx-auto flex max-w-2xl flex-col gap-6 p-8">
         <header className="border-t border-zinc-200 pt-8 dark:border-zinc-800">
