@@ -9,6 +9,7 @@ import { StickyNav } from "./components/StickyNav";
 import { BackToTop } from "./components/BackToTop";
 import { MagneticButton } from "./components/MagneticButton";
 import { TiltCard } from "./components/TiltCard";
+import { Footer } from "./components/Footer";
 
 type Holding = DrawerHolding;
 type Badge = Holding["badge"];
@@ -289,6 +290,7 @@ export default function Home() {
         </main>
 
         {selected && <TokenDrawer holding={selected} onClose={() => setSelected(null)} />}
+        <Footer />
         <BackToTop />
       </div>
     </MotionConfig>
