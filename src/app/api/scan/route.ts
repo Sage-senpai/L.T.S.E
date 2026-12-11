@@ -11,6 +11,7 @@ import {
   type StoredMarketSnapshot,
 } from "@/lib/snapshots";
 import { ESTABLISHED_MINTS } from "@/lib/established-mints";
+import { buildScoreTraces } from "@/lib/scoreTraces";
 
 // Quota guard (blueprint §8.3): cap live per-token provider joins per scan.
 const MAX_ASSESSED_PER_SCAN = 15;
@@ -171,6 +172,17 @@ export async function POST(request: NextRequest) {
         });
       }
 
+      // Handoff v1.0 §4/6/9: every displayed score must carry its own
+      // calculation trace, not just the badge's reason codes.
+      const scoreTraces = buildScoreTraces({
+        liquidityUsd: marketData?.totalLiquidityUsd ?? null,
+        liquidityChangePct24h,
+        volume24hUsd: marketData?.volume24hUsd ?? null,
+        mintAuthorityEnabled: assessment?.security?.mintAuthorityEnabled ?? null,
+        freezeAuthorityEnabled: assessment?.security?.freezeAuthorityEnabled ?? null,
+        concerningExtensions: assessment?.security?.concerningExtensions ?? null,
+      });
+
       return {
         ...t,
         tokenClass: finalClass,
@@ -179,6 +191,7 @@ export async function POST(request: NextRequest) {
         market: marketData,
         security: assessment?.security ?? null,
         usingFallbackSnapshot,
+        scoreTraces,
       };
     }),
   );

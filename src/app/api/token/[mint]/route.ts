@@ -12,6 +12,7 @@ import {
   getBadgeHistory,
   persistenceConfigured,
 } from "@/lib/snapshots";
+import { buildScoreTraces } from "@/lib/scoreTraces";
 
 const STALE_THRESHOLD_MINUTES = 15; // 3x a ~5min target poll interval (§6.3)
 const UNAVAILABLE_THRESHOLD_MINUTES = 60; // 12x
@@ -144,6 +145,15 @@ export async function POST(
     });
   }
 
+  const scoreTraces = buildScoreTraces({
+    liquidityUsd: marketData?.totalLiquidityUsd ?? null,
+    liquidityChangePct24h,
+    volume24hUsd: marketData?.volume24hUsd ?? null,
+    mintAuthorityEnabled: security?.mintAuthorityEnabled ?? null,
+    freezeAuthorityEnabled: security?.freezeAuthorityEnabled ?? null,
+    concerningExtensions: security?.concerningExtensions ?? null,
+  });
+
   return NextResponse.json({
     mint,
     symbol: meta?.symbol ?? null,
@@ -160,5 +170,6 @@ export async function POST(
     liquidityChangePct24h,
     market: marketData,
     security,
+    scoreTraces,
   });
 }

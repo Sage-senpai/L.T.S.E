@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { truncateDisplay } from "@/lib/display";
+import type { ScoreTraces } from "@/lib/scoreTraces";
 
 export interface DrawerHolding {
   mint: string;
@@ -29,6 +30,7 @@ export interface DrawerHolding {
     concerningExtensions: string[];
     tokenProgram: string;
   } | null;
+  scoreTraces?: ScoreTraces;
 }
 
 interface BadgeEvent {
@@ -47,6 +49,56 @@ const BADGE_LABEL: Record<DrawerHolding["badge"], string> = {
 function fmtUsd(n: number | null | undefined): string {
   if (n == null) return "unavailable";
   return `$${n.toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
+}
+
+// Handoff v1.0 §9: "Every dimension detail view must include a table ...
+// with these columns: parameter; actual observed value; ... parameter score;
+// weight; weighted contribution ...". Scoring values are additive evidence —
+// badge state above still comes from resolveBadge()'s critical-flag rules.
+function DimensionBreakdown({ trace }: { trace: ScoreTraces["liquidityHealth"] }) {
+  return (
+    <div className="mt-3 first:mt-0">
+      <div className="flex items-baseline justify-between">
+        <h4 className="text-sm font-medium">{trace.label}</h4>
+        <span className="text-xs text-zinc-500">
+          {trace.score != null ? `${trace.score.toFixed(0)}/100` : "unavailable"} · coverage{" "}
+          {Math.round(trace.coverage * 100)}%
+        </span>
+      </div>
+      <table className="mt-2 w-full text-xs">
+        <thead>
+          <tr className="text-left text-zinc-400">
+            <th className="pb-1 font-normal">Parameter</th>
+            <th className="pb-1 font-normal">Observed</th>
+            <th className="pb-1 pl-2 text-right font-normal">Score</th>
+            <th className="pb-1 pl-2 text-right font-normal">Weight</th>
+            <th className="pb-1 pl-2 text-right font-normal">Contribution</th>
+          </tr>
+        </thead>
+        <tbody>
+          {trace.parameters.map((p) => (
+            <tr
+              key={p.id}
+              title={p.explanation}
+              className="border-t border-zinc-100 text-zinc-700 dark:border-zinc-900 dark:text-zinc-300"
+            >
+              <td className="py-1 pr-2">{p.label}</td>
+              <td className="py-1 pr-2 text-zinc-500">{p.observedValue}</td>
+              <td className="py-1 pl-2 text-right tabular-nums">
+                {p.score != null ? p.score.toFixed(0) : "—"}
+              </td>
+              <td className="py-1 pl-2 text-right tabular-nums text-zinc-500">
+                {Math.round(p.weight * 100)}%
+              </td>
+              <td className="py-1 pl-2 text-right tabular-nums">
+                {p.contribution != null ? p.contribution.toFixed(1) : "—"}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
 }
 
 export function TokenDrawer({ holding, onClose }: { holding: DrawerHolding; onClose: () => void }) {
@@ -192,6 +244,18 @@ export function TokenDrawer({ holding, onClose }: { holding: DrawerHolding; onCl
                 Extensions of concern: {holding.security.concerningExtensions.join(", ")}
               </p>
             )}
+          </div>
+        )}
+
+        {holding.scoreTraces && (
+          <div className="rounded border border-zinc-200 p-3 text-sm dark:border-zinc-800">
+            <h3 className="mb-1 font-medium">Score breakdown</h3>
+            <p className="mb-1 text-[11px] text-zinc-400">
+              Hover a row for its full calculation trace. Rules version{" "}
+              {holding.scoreTraces.liquidityHealth.rulesVersion}.
+            </p>
+            <DimensionBreakdown trace={holding.scoreTraces.liquidityHealth} />
+            <DimensionBreakdown trace={holding.scoreTraces.securityIntegrity} />
           </div>
         )}
 
