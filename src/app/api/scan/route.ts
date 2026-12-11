@@ -7,11 +7,13 @@ import { resolveBadge, type TokenClass } from "@/lib/badge";
 import {
   recordAssessment,
   getLiquidityChangePct24h,
+  getPriceChangePct24h,
   getLatestMarketSnapshot,
   type StoredMarketSnapshot,
 } from "@/lib/snapshots";
 import { ESTABLISHED_MINTS } from "@/lib/established-mints";
 import { buildScoreTraces } from "@/lib/scoreTraces";
+import { buildMarketHealth, buildDataConfidence } from "@/lib/headlineIndicators";
 
 // Quota guard (blueprint §8.3): cap live per-token provider joins per scan.
 const MAX_ASSESSED_PER_SCAN = 15;
@@ -132,6 +134,8 @@ export async function POST(request: NextRequest) {
       // null until two observations ~24h apart actually exist for this mint.
       const liquidityChangePct24h =
         finalClass === "assessable" ? await getLiquidityChangePct24h(t.mint) : null;
+      const priceChangePct24h =
+        finalClass === "assessable" ? await getPriceChangePct24h(t.mint) : null;
 
       const badgeResult = resolveBadge({
         tokenClass: finalClass,
@@ -183,15 +187,33 @@ export async function POST(request: NextRequest) {
         concerningExtensions: assessment?.security?.concerningExtensions ?? null,
       });
 
+      // Handoff v1.0 §8: deterministic headline indicators derived from the
+      // same traces — Market Health re-normalises across whichever of the
+      // two implemented dimensions are eligible, Data Confidence factors in
+      // staleness and the ~24h history-depth cap.
+      const isUnavailable = dataAgeMinutes == null || dataAgeMinutes > UNAVAILABLE_THRESHOLD_MINUTES;
+      const headline = {
+        marketHealth: buildMarketHealth(scoreTraces.liquidityHealth, scoreTraces.securityIntegrity),
+        dataConfidence: buildDataConfidence({
+          liquidityHealth: scoreTraces.liquidityHealth,
+          securityIntegrity: scoreTraces.securityIntegrity,
+          isStale: badgeResult.isStale,
+          isUnavailable,
+          hasHistoryBaseline: liquidityChangePct24h !== null || priceChangePct24h !== null,
+        }),
+      };
+
       return {
         ...t,
         tokenClass: finalClass,
         ...badgeResult,
         liquidityChangePct24h,
+        priceChangePct24h,
         market: marketData,
         security: assessment?.security ?? null,
         usingFallbackSnapshot,
         scoreTraces,
+        headline,
       };
     }),
   );

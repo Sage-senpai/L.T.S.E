@@ -137,51 +137,71 @@ const TARGET_WINDOW_HOURS = 24;
 const WINDOW_TOLERANCE_HOURS = 4; // accept a baseline snapshot 20-28h old as "~24h ago"
 
 /**
- * Liquidity % change over ~24h, computed from our own stored snapshot
- * history. Returns null unless we have both a recent snapshot and a baseline
- * snapshot genuinely close to 24h old — two snapshots a few minutes apart
- * (normal under frequent re-scanning) must NOT be read as a 24h trend, or an
+ * Shared ~24h percent-change calculation over a single numeric
+ * metric_snapshots column, computed from our own stored snapshot history.
+ * Returns null unless we have both a recent snapshot and a baseline snapshot
+ * genuinely close to 24h old — two snapshots a few minutes apart (normal
+ * under frequent re-scanning) must NOT be read as a 24h trend, or an
  * illiquid pump.fun pool's normal wobble would falsely trigger the
- * liquidity-collapse critical flag.
+ * liquidity-collapse critical flag (or a false price-momentum read).
  */
-export async function getLiquidityChangePct24h(mintAddress: string): Promise<number | null> {
+async function get24hPctChange(
+  mintAddress: string,
+  column: "liquidity_usd" | "price_usd",
+): Promise<number | null> {
   if (!persistenceConfigured()) return null;
 
   const supabase = supabaseServiceClient();
   const since = new Date(Date.now() - (TARGET_WINDOW_HOURS + WINDOW_TOLERANCE_HOURS + 1) * HOUR_MS).toISOString();
   const { data, error } = await supabase
     .from("metric_snapshots")
-    .select("observed_at, liquidity_usd")
+    .select(`observed_at, ${column}`)
     .eq("chain", CHAIN)
     .eq("mint_address", mintAddress)
     .gte("observed_at", since)
-    .not("liquidity_usd", "is", null)
+    .not(column, "is", null)
     .order("observed_at", { ascending: true })
     .limit(500);
 
   if (error || !data || data.length < 2) return null;
+  const rows = data as unknown as Array<{ observed_at: string } & Record<typeof column, number | null>>;
 
-  const latest = data[data.length - 1];
+  const latest = rows[rows.length - 1];
   const latestMs = new Date(latest.observed_at).getTime();
+  const latestValue = latest[column];
 
   // Find the snapshot whose age is closest to 24h, but only accept it if
   // it's genuinely within the tolerance band — otherwise we don't have a
   // real 24h baseline yet.
-  let best: { liquidity_usd: number; ageHours: number } | null = null;
-  for (const row of data) {
-    if (row === latest || row.liquidity_usd == null) continue;
+  let best: { value: number; ageHours: number } | null = null;
+  for (const row of rows) {
+    if (row === latest || row[column] == null) continue;
     const ageHours = (latestMs - new Date(row.observed_at).getTime()) / HOUR_MS;
     const distanceFromTarget = Math.abs(ageHours - TARGET_WINDOW_HOURS);
     if (distanceFromTarget <= WINDOW_TOLERANCE_HOURS) {
       if (!best || distanceFromTarget < Math.abs(best.ageHours - TARGET_WINDOW_HOURS)) {
-        best = { liquidity_usd: row.liquidity_usd, ageHours };
+        best = { value: row[column]!, ageHours };
       }
     }
   }
 
-  if (!best || !latest.liquidity_usd || best.liquidity_usd === 0) return null;
+  if (!best || !latestValue || best.value === 0) return null;
 
-  return ((latest.liquidity_usd - best.liquidity_usd) / best.liquidity_usd) * 100;
+  return ((latestValue - best.value) / best.value) * 100;
+}
+
+export async function getLiquidityChangePct24h(mintAddress: string): Promise<number | null> {
+  return get24hPctChange(mintAddress, "liquidity_usd");
+}
+
+/**
+ * Price % change over ~24h — the handoff v1.0 §10 "Performance marker": a
+ * separate trend arrow/return metric that must never be merged into the
+ * health ring's dimension scoring. Reuses the exact same stored-snapshot
+ * infra as the liquidity trend, just against the price_usd column.
+ */
+export async function getPriceChangePct24h(mintAddress: string): Promise<number | null> {
+  return get24hPctChange(mintAddress, "price_usd");
 }
 
 export interface StoredMarketSnapshot {

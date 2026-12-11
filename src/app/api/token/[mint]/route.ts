@@ -8,11 +8,13 @@ import { ESTABLISHED_MINTS } from "@/lib/established-mints";
 import {
   recordAssessment,
   getLiquidityChangePct24h,
+  getPriceChangePct24h,
   getLatestMarketSnapshot,
   getBadgeHistory,
   persistenceConfigured,
 } from "@/lib/snapshots";
 import { buildScoreTraces } from "@/lib/scoreTraces";
+import { buildMarketHealth, buildDataConfidence } from "@/lib/headlineIndicators";
 
 const STALE_THRESHOLD_MINUTES = 15; // 3x a ~5min target poll interval (§6.3)
 const UNAVAILABLE_THRESHOLD_MINUTES = 60; // 12x
@@ -112,6 +114,8 @@ export async function POST(
 
   const liquidityChangePct24h =
     finalClass === "assessable" ? await getLiquidityChangePct24h(mint) : null;
+  const priceChangePct24h =
+    finalClass === "assessable" ? await getPriceChangePct24h(mint) : null;
 
   const badgeResult = resolveBadge({
     tokenClass: finalClass,
@@ -154,6 +158,18 @@ export async function POST(
     concerningExtensions: security?.concerningExtensions ?? null,
   });
 
+  const isUnavailable = dataAgeMinutes == null || dataAgeMinutes > UNAVAILABLE_THRESHOLD_MINUTES;
+  const headline = {
+    marketHealth: buildMarketHealth(scoreTraces.liquidityHealth, scoreTraces.securityIntegrity),
+    dataConfidence: buildDataConfidence({
+      liquidityHealth: scoreTraces.liquidityHealth,
+      securityIntegrity: scoreTraces.securityIntegrity,
+      isStale: badgeResult.isStale,
+      isUnavailable,
+      hasHistoryBaseline: liquidityChangePct24h !== null || priceChangePct24h !== null,
+    }),
+  };
+
   return NextResponse.json({
     mint,
     symbol: meta?.symbol ?? null,
@@ -168,8 +184,10 @@ export async function POST(
     isStale: badgeResult.isStale,
     coverage: badgeResult.coverage,
     liquidityChangePct24h,
+    priceChangePct24h,
     market: marketData,
     security,
     scoreTraces,
+    headline,
   });
 }

@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react";
 import { truncateDisplay } from "@/lib/display";
 import type { ScoreTraces } from "@/lib/scoreTraces";
+import type { HeadlineIndicators } from "@/lib/headlineIndicators";
+import { TokenHealthRing } from "./TokenHealthRing";
 
 export interface DrawerHolding {
   mint: string;
@@ -18,6 +20,7 @@ export interface DrawerHolding {
   isStale: boolean;
   coverage: number;
   liquidityChangePct24h: number | null;
+  priceChangePct24h?: number | null;
   market: {
     totalLiquidityUsd: number | null;
     volume24hUsd: number | null;
@@ -31,6 +34,7 @@ export interface DrawerHolding {
     tokenProgram: string;
   } | null;
   scoreTraces?: ScoreTraces;
+  headline?: HeadlineIndicators;
 }
 
 interface BadgeEvent {
@@ -172,6 +176,17 @@ export function TokenDrawer({ holding, onClose }: { holding: DrawerHolding; onCl
             Close
           </button>
         </div>
+
+        {holding.headline && holding.scoreTraces && (
+          <TokenHealthRing
+            marketHealth={holding.headline.marketHealth}
+            dataConfidence={holding.headline.dataConfidence}
+            liquidityHealth={holding.scoreTraces.liquidityHealth}
+            securityIntegrity={holding.scoreTraces.securityIntegrity}
+            badge={holding.badge}
+            priceChangePct24h={holding.priceChangePct24h ?? null}
+          />
+        )}
 
         <div className="rounded border border-zinc-200 p-3 dark:border-zinc-800">
           <p className="font-medium">{BADGE_LABEL[holding.badge]}</p>
