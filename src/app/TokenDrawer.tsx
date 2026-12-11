@@ -128,6 +128,14 @@ export function TokenDrawer({ holding, onClose }: { holding: DrawerHolding; onCl
       });
   }, [holding.mint]);
 
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") onClose();
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [onClose]);
+
   async function explain() {
     setExplaining(true);
     try {
@@ -176,6 +184,9 @@ export function TokenDrawer({ holding, onClose }: { holding: DrawerHolding; onCl
         transition={{ duration: 0.3, ease: [0.23, 1, 0.32, 1] }}
         className="flex h-full w-full max-w-md flex-col gap-4 overflow-y-auto bg-white p-6 shadow-[0_0_48px_-12px_rgba(0,0,0,0.3)] dark:bg-zinc-950 dark:shadow-[0_0_64px_-8px_rgba(0,0,0,0.8)]"
         onClick={(e) => e.stopPropagation()}
+        role="dialog"
+        aria-modal="true"
+        aria-label={`${truncateDisplay(holding.symbol) ?? holding.mint.slice(0, 6)} details`}
       >
         <div className="flex items-start justify-between">
           <div>
@@ -185,7 +196,10 @@ export function TokenDrawer({ holding, onClose }: { holding: DrawerHolding; onCl
             <p className="text-xs text-zinc-500">{truncateDisplay(holding.name, 60)}</p>
             <p className="mt-1 font-mono text-[10px] text-zinc-400">{holding.mint}</p>
           </div>
-          <button onClick={onClose} className="text-sm text-zinc-500 hover:text-zinc-900 dark:hover:text-white">
+          <button
+            onClick={onClose}
+            className="rounded-sm text-sm text-zinc-500 hover:text-zinc-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/40 dark:hover:text-white dark:focus-visible:ring-zinc-100/40"
+          >
             Close
           </button>
         </div>

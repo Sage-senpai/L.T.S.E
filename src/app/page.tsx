@@ -342,8 +342,16 @@ export default function Home() {
               {visible.map((h) => (
                 <li
                   key={h.mint}
+                  role="button"
+                  tabIndex={0}
                   onClick={() => setSelected(h)}
-                  className="flex cursor-pointer items-start gap-3 rounded-sm px-2 py-3 transition-colors hover:bg-zinc-100 dark:hover:bg-zinc-900"
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      setSelected(h);
+                    }
+                  }}
+                  className="flex cursor-pointer items-start gap-3 rounded-sm px-2 py-3 transition-colors hover:bg-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/40 dark:hover:bg-zinc-900 dark:focus-visible:ring-zinc-100/40"
                 >
                   <span
                     title={BADGE_LABEL[h.badge]}
