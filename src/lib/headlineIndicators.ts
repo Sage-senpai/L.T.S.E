@@ -96,3 +96,54 @@ export interface HeadlineIndicators {
   marketHealth: MarketHealth;
   dataConfidence: DataConfidence;
 }
+
+export type Badge = "green" | "yellow" | "red" | "grey";
+
+export interface WalletSummary {
+  totalValueUsd: number | null;
+  badgeCounts: Record<Badge, number>;
+  // Value-weighted average of each holding's own Market Health — not a new
+  // metric, just aggregating ones already computed per-token. Null when no
+  // holding has both a priced value and a scored Market Health.
+  valueWeightedMarketHealth: number | null;
+  // Share of totalValueUsd held in tokens that actually have a scored
+  // Market Health, so a wallet mostly in unscoreable tokens doesn't get a
+  // falsely confident aggregate.
+  coverageByValue: number;
+  rulesVersion: string;
+}
+
+/**
+ * Wallet-level rollup of the per-token headline indicators already computed
+ * for each holding — handoff v1.0 §8 extended to the wallet view. Weighting
+ * by USD value (not token count) so a handful of dust tokens with a bad
+ * score can't swing the aggregate as much as the position actually worth
+ * something.
+ */
+export function buildWalletSummary(
+  holdings: { valueUsd: number | null; badge: Badge; headline?: HeadlineIndicators }[],
+): WalletSummary {
+  const badgeCounts: Record<Badge, number> = { green: 0, yellow: 0, red: 0, grey: 0 };
+  let totalValueUsd: number | null = null;
+  let weightedScoreSum = 0;
+  let weightedWeightSum = 0;
+
+  for (const h of holdings) {
+    badgeCounts[h.badge]++;
+    if (h.valueUsd != null) totalValueUsd = (totalValueUsd ?? 0) + h.valueUsd;
+
+    const score = h.headline?.marketHealth.score;
+    if (score != null && h.valueUsd != null && h.valueUsd > 0) {
+      weightedScoreSum += score * h.valueUsd;
+      weightedWeightSum += h.valueUsd;
+    }
+  }
+
+  return {
+    totalValueUsd,
+    badgeCounts,
+    valueWeightedMarketHealth: weightedWeightSum > 0 ? weightedScoreSum / weightedWeightSum : null,
+    coverageByValue: totalValueUsd && totalValueUsd > 0 ? weightedWeightSum / totalValueUsd : 0,
+    rulesVersion: HEADLINE_RULES_VERSION,
+  };
+}

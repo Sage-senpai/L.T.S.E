@@ -18,6 +18,13 @@ type Badge = Holding["badge"];
 type LiquidityBand = "high" | "medium" | "low" | "unavailable";
 type Freshness = "fresh" | "stale";
 
+interface WalletSummary {
+  totalValueUsd: number | null;
+  badgeCounts: Record<Badge, number>;
+  valueWeightedMarketHealth: number | null;
+  coverageByValue: number;
+}
+
 interface ScanResult {
   address: string;
   asOf: string;
@@ -25,6 +32,7 @@ interface ScanResult {
   assessedCount: number;
   truncated: boolean;
   holdingsOmitted: number;
+  walletSummary: WalletSummary;
   holdings: Holding[];
 }
 
@@ -50,6 +58,54 @@ const BADGE_LABEL: Record<Badge, string> = {
 };
 
 const ALL_BADGES: Badge[] = ["red", "yellow", "grey", "green"];
+
+const BADGE_BAR_COLOR: Record<Badge, string> = {
+  green: "bg-emerald-500",
+  yellow: "bg-amber-500",
+  red: "bg-red-500",
+  grey: "bg-zinc-400 dark:bg-zinc-600",
+};
+
+// Wallet-level rollup of the per-token headline indicators — handoff v1.0
+// §8 extended to the wallet view. Weighted by USD value server-side
+// (buildWalletSummary), so this just renders numbers already computed.
+function WalletSummaryCard({ summary }: { summary: WalletSummary }) {
+  const totalCount = ALL_BADGES.reduce((s, b) => s + summary.badgeCounts[b], 0);
+
+  return (
+    <div className="rounded border border-zinc-200 p-3 text-sm dark:border-zinc-800">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <span className="font-medium">
+          {summary.totalValueUsd != null
+            ? `$${summary.totalValueUsd.toLocaleString(undefined, { maximumFractionDigits: 2 })} total`
+            : "Total value unavailable"}
+        </span>
+        <span className="text-xs text-zinc-500">
+          Wallet Market Health{" "}
+          {summary.valueWeightedMarketHealth != null
+            ? `${summary.valueWeightedMarketHealth.toFixed(0)}/100`
+            : "— not enough priced holdings"}
+          {summary.valueWeightedMarketHealth != null &&
+            ` · covers ${Math.round(summary.coverageByValue * 100)}% of value`}
+        </span>
+      </div>
+      {totalCount > 0 && (
+        <div className="mt-2 flex h-1.5 w-full overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-900">
+          {ALL_BADGES.map((b) =>
+            summary.badgeCounts[b] > 0 ? (
+              <div
+                key={b}
+                title={`${summary.badgeCounts[b]} ${BADGE_LABEL[b]}`}
+                className={BADGE_BAR_COLOR[b]}
+                style={{ width: `${(summary.badgeCounts[b] / totalCount) * 100}%` }}
+              />
+            ) : null,
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
 
 function liquidityBand(h: Holding): LiquidityBand {
   const liq = h.market?.totalLiquidityUsd;
@@ -236,6 +292,9 @@ export default function Home() {
               scan) · data as of {new Date(result.asOf).toLocaleTimeString()} · Data by
               Coingecko API + Helius
             </p>
+
+            <WalletSummaryCard summary={result.walletSummary} />
+
             {result.truncated && (
               <p className="text-xs text-amber-600">
                 This wallet holds more tokens than we could scan in one pass. You&apos;re

@@ -14,7 +14,7 @@ import {
 } from "@/lib/snapshots";
 import { ESTABLISHED_MINTS } from "@/lib/established-mints";
 import { buildScoreTraces } from "@/lib/scoreTraces";
-import { buildMarketHealth, buildDataConfidence } from "@/lib/headlineIndicators";
+import { buildMarketHealth, buildDataConfidence, buildWalletSummary } from "@/lib/headlineIndicators";
 
 // Quota guard (blueprint §8.3): cap live per-token provider joins per scan.
 const MAX_ASSESSED_PER_SCAN = 15;
@@ -250,6 +250,11 @@ export async function POST(request: NextRequest) {
           )
           .slice(0, MAX_HOLDINGS_RETURNED);
 
+  // Wallet-level rollup — computed over every holding (not just what's
+  // returned after the dust-cap above), so the summary reflects the whole
+  // wallet even when the detailed list is truncated.
+  const walletSummary = buildWalletSummary(holdings);
+
   return NextResponse.json({
     address,
     asOf: new Date().toISOString(),
@@ -257,6 +262,7 @@ export async function POST(request: NextRequest) {
     assessedCount: toAssess.length,
     truncated: tokensTruncated,
     holdingsOmitted: holdings.length - returnedHoldings.length,
+    walletSummary,
     holdings: returnedHoldings,
   });
 }
