@@ -87,14 +87,14 @@ export function ExplodedStackMobile({ desktopLayout = false }: { desktopLayout?:
             rotate: shouldReduceMotion ? 0 : (i % 2 === 0 ? -1 : 1) * 1.5,
           }}
           transition={{ duration: 0.5, delay: shouldReduceMotion ? 0 : 0.1 + i * 0.1, ease: [0.23, 1, 0.32, 1] }}
-          className={`relative w-[86%] ${i % 2 === 0 ? "self-start" : "self-end"} ${i === 0 ? "" : "-mt-3"}`}
+          className={`relative w-[86%] ${i % 2 === 0 ? "self-start" : "self-end"} ${i === 0 ? "" : "-mt-6"}`}
           style={{ zIndex: i }}
         >
           <TiltCard
             tiltAmount={10}
-            className={`rounded-sm border bg-white px-4 py-3 font-mono text-[11px] shadow-[0_12px_28px_-14px_rgba(0,0,0,0.25)] dark:bg-zinc-900 dark:shadow-[0_12px_28px_-14px_rgba(0,0,0,0.7)] ${l.color}`}
+            className={`rounded-sm border bg-white px-3 py-2 font-mono text-[11px] shadow-[0_12px_28px_-14px_rgba(0,0,0,0.25)] dark:bg-zinc-900 dark:shadow-[0_12px_28px_-14px_rgba(0,0,0,0.7)] ${l.color}`}
           >
-            <div className="mb-1.5 flex items-center justify-between border-b border-inherit pb-1.5">
+            <div className="mb-1 flex items-center justify-between border-b border-inherit pb-1">
               <span>[{l.tag}]</span>
               <span className="text-zinc-500 dark:text-zinc-500">{l.title}</span>
             </div>

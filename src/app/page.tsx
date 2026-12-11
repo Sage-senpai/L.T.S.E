@@ -177,7 +177,7 @@ export default function Home() {
         <main id="scanner" className="mx-auto flex max-w-2xl flex-col gap-6 p-8">
         <header className="border-t border-zinc-200 pt-8 dark:border-zinc-800">
           <h1 className="font-mono text-xl tracking-tight">
-            LTSE <span className="text-sm font-normal text-zinc-400 dark:text-zinc-500">/ɛl-tiː-ɛs-iː/</span>
+            LTSE <span className="text-sm font-normal text-zinc-400 dark:text-zinc-500">/lɛt-siː/</span>
           </h1>
           <p className="mt-1 text-sm leading-relaxed text-zinc-500">
             {mode === "wallet"

@@ -5,7 +5,7 @@ export function Footer() {
     <footer className="border-t border-zinc-200 px-8 py-10 dark:border-zinc-800">
       <div className="mx-auto flex max-w-5xl flex-col gap-4 text-xs text-zinc-500 dark:text-zinc-500 sm:flex-row sm:items-center sm:justify-between">
         <p className="font-mono">
-          LTSE <span className="text-zinc-400 dark:text-zinc-600">/ɛl-tiː-ɛs-iː/</span> &middot;
+          LTSE <span className="text-zinc-400 dark:text-zinc-600">/lɛt-siː/</span> &middot;
           decision support, not a safety guarantee
         </p>
         <nav className="flex gap-5 font-mono">

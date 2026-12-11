@@ -53,7 +53,7 @@ function ScanningVerb() {
 
 export function Hero() {
   return (
-    <section className="relative flex flex-col gap-8 overflow-hidden px-8 pb-16 pt-24">
+    <section className="relative flex flex-col gap-8 overflow-hidden px-8 pb-10 pt-16 md:pb-16 md:pt-24">
       <div aria-hidden className="scan-grid pointer-events-none absolute inset-0 -z-10" />
       <div className="mx-auto grid w-full max-w-5xl gap-10 md:grid-cols-[minmax(0,1fr)_380px] md:items-center">
       <div className="flex w-full flex-col gap-6">
@@ -143,8 +143,8 @@ const BADGES = [
 
 export function BadgeLegend() {
   return (
-    <section aria-label="How LTSE badges work" className="mx-auto flex max-w-2xl flex-col px-8 pb-24">
-      <p className="mb-4 font-mono text-[12px] text-zinc-500 dark:text-zinc-500">// badge reference</p>
+    <section aria-label="How LTSE badges work" className="mx-auto flex max-w-2xl flex-col px-8 pb-14 md:pb-24">
+      <p className="mb-3 font-mono text-[12px] text-zinc-500 dark:text-zinc-500 md:mb-4">// badge reference</p>
       <div className="flex flex-col divide-y divide-zinc-200 dark:divide-zinc-800">
         {BADGES.map((b, i) => (
           <motion.div
@@ -153,7 +153,7 @@ export function BadgeLegend() {
             whileInView={{ opacity: 1, x: 0 }}
             viewport={{ once: true, margin: "-80px" }}
             transition={{ duration: 0.4, delay: i * 0.05, ease: EASE_OUT_QUINT }}
-            className={`flex gap-4 border-l-2 py-5 pl-4 ${b.border}`}
+            className={`flex gap-4 border-l-2 py-3 pl-4 md:py-5 ${b.border}`}
           >
             <span className={`shrink-0 font-mono text-[12px] font-medium ${b.color}`}>
               [{b.tag}]
