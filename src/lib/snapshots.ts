@@ -269,3 +269,26 @@ export async function getBadgeHistory(mintAddress: string, limit = 10): Promise<
     reasonCodes: row.reason_codes ?? [],
   }));
 }
+
+/**
+ * The single most recent stored badge for a token, read BEFORE this scan's
+ * recordAssessment() writes a new one — handoff v1.0 Phase 3 "alerts": a
+ * badge-change alert only ever compares against what was actually observed
+ * last time, never a guess at what might have changed.
+ */
+export async function getLatestBadge(mintAddress: string): Promise<string | null> {
+  if (!persistenceConfigured()) return null;
+
+  const supabase = supabaseServiceClient();
+  const { data, error } = await supabase
+    .from("badge_states")
+    .select("badge")
+    .eq("chain", CHAIN)
+    .eq("mint_address", mintAddress)
+    .order("assessed_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  if (error || !data) return null;
+  return data.badge;
+}

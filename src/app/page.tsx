@@ -327,8 +327,16 @@ export default function Home() {
                   </span>
                   <div className="flex flex-1 flex-col">
                     <div className="flex items-center justify-between">
-                      <span className="font-medium">
+                      <span className="flex items-center gap-1.5 font-medium">
                         {truncateDisplay(h.symbol) ?? h.mint.slice(0, 4) + "…"}
+                        {h.badgeAlert && (
+                          <span
+                            title={`Badge changed from ${h.badgeAlert.fromBadge} to ${h.badgeAlert.toBadge} since last check`}
+                            className="rounded-sm bg-amber-500/15 px-1 py-0.5 font-mono text-[9px] font-normal text-amber-600 dark:text-amber-400"
+                          >
+                            changed
+                          </span>
+                        )}
                       </span>
                       <div className="text-right text-sm tabular-nums">
                         <div>

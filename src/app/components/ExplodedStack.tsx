@@ -67,26 +67,44 @@ export function ExplodedStack() {
   );
 }
 
-/** Flat, non-3D fallback for small screens: the same four panels stacked
- * in normal document flow, no perspective or depth transforms. */
+/** Same "exploded view" language as the desktop stack — rotated, shadowed,
+ * overlapping cards — just splayed vertically instead of across the z-axis,
+ * so narrow screens get a recognizably identical design, not a flattened
+ * fallback. No perspective transform needed: the overlap and alternating
+ * rotation alone read as the same deck. */
 export function ExplodedStackMobile({ desktopLayout = false }: { desktopLayout?: boolean }) {
+  const shouldReduceMotion = useReducedMotion();
+
   return (
-    <div className={`flex flex-col gap-2 ${desktopLayout ? "" : "md:hidden"}`}>
-      {LAYERS.map((l) => (
-        <div
+    <div className={`flex flex-col ${desktopLayout ? "" : "md:hidden"}`}>
+      {LAYERS.map((l, i) => (
+        <motion.div
           key={l.tag}
-          className={`rounded-sm border bg-white px-4 py-3 font-mono text-[11px] dark:bg-zinc-900 ${l.color}`}
+          initial={shouldReduceMotion ? false : { opacity: 0, y: 16, rotate: 0 }}
+          animate={{
+            opacity: 1,
+            y: 0,
+            rotate: shouldReduceMotion ? 0 : (i % 2 === 0 ? -1 : 1) * 1.5,
+          }}
+          transition={{ duration: 0.5, delay: shouldReduceMotion ? 0 : 0.1 + i * 0.1, ease: [0.23, 1, 0.32, 1] }}
+          className={`relative w-[86%] ${i % 2 === 0 ? "self-start" : "self-end"} ${i === 0 ? "" : "-mt-3"}`}
+          style={{ zIndex: i }}
         >
-          <div className="mb-1.5 flex items-center justify-between border-b border-inherit pb-1.5">
-            <span>[{l.tag}]</span>
-            <span className="text-zinc-500 dark:text-zinc-500">{l.title}</span>
-          </div>
-          {l.lines.map((line) => (
-            <p key={line} className="text-zinc-600 dark:text-zinc-400">
-              {line}
-            </p>
-          ))}
-        </div>
+          <TiltCard
+            tiltAmount={10}
+            className={`rounded-sm border bg-white px-4 py-3 font-mono text-[11px] shadow-[0_12px_28px_-14px_rgba(0,0,0,0.25)] dark:bg-zinc-900 dark:shadow-[0_12px_28px_-14px_rgba(0,0,0,0.7)] ${l.color}`}
+          >
+            <div className="mb-1.5 flex items-center justify-between border-b border-inherit pb-1.5">
+              <span>[{l.tag}]</span>
+              <span className="text-zinc-500 dark:text-zinc-500">{l.title}</span>
+            </div>
+            {l.lines.map((line) => (
+              <p key={line} className="text-zinc-600 dark:text-zinc-400">
+                {line}
+              </p>
+            ))}
+          </TiltCard>
+        </motion.div>
       ))}
     </div>
   );

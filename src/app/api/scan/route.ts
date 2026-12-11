@@ -9,6 +9,7 @@ import {
   getLiquidityChangePct24h,
   getPriceChangePct24h,
   getLatestMarketSnapshot,
+  getLatestBadge,
   type StoredMarketSnapshot,
 } from "@/lib/snapshots";
 import { ESTABLISHED_MINTS } from "@/lib/established-mints";
@@ -150,6 +151,18 @@ export async function POST(request: NextRequest) {
         unavailableThresholdMinutes: UNAVAILABLE_THRESHOLD_MINUTES,
       });
 
+      // Handoff v1.0 Phase 3 "alerts": a badge-change alert compares only
+      // against what was actually observed last scan — read it before
+      // recordAssessment() below overwrites it. Skipped for fallback-snapshot
+      // reads, same reasoning as the persistence skip just below: no new
+      // observation actually happened.
+      const previousBadge =
+        assessment && !usingFallbackSnapshot ? await getLatestBadge(t.mint) : null;
+      const badgeAlert =
+        previousBadge && previousBadge !== badgeResult.badge
+          ? { fromBadge: previousBadge, toBadge: badgeResult.badge }
+          : null;
+
       // Only persist when we actually performed a live lookup this scan — a
       // quota-skipped token (no `assessment`) has nothing new to record, and
       // writing an empty snapshot for it every scan would grow the table
@@ -214,6 +227,7 @@ export async function POST(request: NextRequest) {
         usingFallbackSnapshot,
         scoreTraces,
         headline,
+        badgeAlert,
       };
     }),
   );

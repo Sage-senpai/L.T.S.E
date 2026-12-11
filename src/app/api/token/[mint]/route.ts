@@ -10,6 +10,7 @@ import {
   getLiquidityChangePct24h,
   getPriceChangePct24h,
   getLatestMarketSnapshot,
+  getLatestBadge,
   getBadgeHistory,
   persistenceConfigured,
 } from "@/lib/snapshots";
@@ -130,6 +131,14 @@ export async function POST(
     unavailableThresholdMinutes: UNAVAILABLE_THRESHOLD_MINUTES,
   });
 
+  // Handoff v1.0 Phase 3 "alerts": read the prior badge before
+  // recordAssessment() below overwrites it.
+  const previousBadge = !usingFallbackSnapshot ? await getLatestBadge(mint) : null;
+  const badgeAlert =
+    previousBadge && previousBadge !== badgeResult.badge
+      ? { fromBadge: previousBadge, toBadge: badgeResult.badge }
+      : null;
+
   if (!usingFallbackSnapshot) {
     await recordAssessment({
       token: {
@@ -189,5 +198,6 @@ export async function POST(
     security,
     scoreTraces,
     headline,
+    badgeAlert,
   });
 }

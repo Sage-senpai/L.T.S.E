@@ -1,11 +1,55 @@
 "use client";
 
-import { motion } from "framer-motion";
+import { useEffect, useState } from "react";
+import { motion, useReducedMotion } from "framer-motion";
 import { MagneticButton } from "./MagneticButton";
 import { ExplodedStack, ExplodedStackMobile } from "./ExplodedStack";
 import { smoothScrollToId } from "./scroll";
 
 const EASE_OUT_QUINT = [0.23, 1, 0.32, 1] as const;
+
+// Cycles the hero verb so the headline reads as a live terminal running
+// through what LTSE actually does to a wallet, not a single static claim.
+const SCAN_VERBS = ["scan", "read", "view", "see"] as const;
+
+// Plain CSS-transition crossfade rather than Framer Motion's AnimatePresence:
+// AnimatePresence's exit animation was observed getting stuck at ~0.001
+// opacity for most of each cycle instead of completing (verified via computed
+// style sampling), leaving the verb invisible nearly the whole time. A
+// manual fade-out/swap-text/fade-in state machine sidesteps that entirely.
+function ScanningVerb() {
+  const shouldReduceMotion = useReducedMotion();
+  const [index, setIndex] = useState(0);
+  const [fading, setFading] = useState(false);
+
+  useEffect(() => {
+    if (shouldReduceMotion) return;
+    const id = setInterval(() => {
+      setFading(true);
+      setTimeout(() => {
+        setIndex((i) => (i + 1) % SCAN_VERBS.length);
+        setFading(false);
+      }, 180);
+    }, 2200);
+    return () => clearInterval(id);
+  }, [shouldReduceMotion]);
+
+  if (shouldReduceMotion) return <span>{SCAN_VERBS[0]}</span>;
+
+  return (
+    <span className="relative inline-block align-top">
+      <span
+        className={`inline-block transition-opacity duration-150 ${fading ? "opacity-0" : "opacity-100"}`}
+      >
+        {SCAN_VERBS[index]}
+      </span>
+      {/* Reserves width for the longest verb so the rest of the line never reflows. */}
+      <span aria-hidden className="invisible absolute left-0 top-0">
+        {[...SCAN_VERBS].sort((a, b) => b.length - a.length)[0]}
+      </span>
+    </span>
+  );
+}
 
 export function Hero() {
   return (
@@ -28,7 +72,7 @@ export function Hero() {
           transition={{ duration: 0.45, ease: EASE_OUT_QUINT }}
           className="text-left font-mono text-4xl leading-[1.15] tracking-tight text-zinc-900 md:text-[2.75rem] dark:text-zinc-50"
         >
-          <span className="text-zinc-400 dark:text-zinc-500">$</span> scan{" "}
+          <span className="text-zinc-400 dark:text-zinc-500">$</span> <ScanningVerb />{" "}
           <span className="text-emerald-600 dark:text-emerald-400">--wallet</span>
           <span className="terminal-caret ml-1 inline-block h-[1em] w-[2px] translate-y-[2px] bg-zinc-900 align-middle dark:bg-zinc-50" />
         </motion.h1>

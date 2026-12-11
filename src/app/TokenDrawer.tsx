@@ -35,6 +35,7 @@ export interface DrawerHolding {
   } | null;
   scoreTraces?: ScoreTraces;
   headline?: HeadlineIndicators;
+  badgeAlert?: { fromBadge: string; toBadge: string } | null;
 }
 
 interface BadgeEvent {
@@ -176,6 +177,13 @@ export function TokenDrawer({ holding, onClose }: { holding: DrawerHolding; onCl
             Close
           </button>
         </div>
+
+        {holding.badgeAlert && (
+          <div className="rounded border border-amber-500/50 bg-amber-50 p-3 text-sm text-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
+            Badge changed from <strong>{holding.badgeAlert.fromBadge}</strong> to{" "}
+            <strong>{holding.badgeAlert.toBadge}</strong> since the last check.
+          </div>
+        )}
 
         {holding.headline && holding.scoreTraces && (
           <TokenHealthRing
