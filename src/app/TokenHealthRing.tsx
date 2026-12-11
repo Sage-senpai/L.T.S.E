@@ -92,9 +92,14 @@ export function TokenHealthRing({
     priceChangePct24h == null ? "text-zinc-400" : priceChangePct24h >= 0 ? "text-green-600" : "text-red-600";
 
   return (
-    <div className="flex items-center gap-4">
-      <div className="relative shrink-0" style={{ width: size, height: size }}>
-        <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
+    <div className="flex flex-col items-center gap-4 sm:flex-row">
+      <div
+        className="relative shrink-0"
+        style={{ width: size, height: size }}
+        role="img"
+        aria-label={`Market Health ${marketHealth.score != null ? `${marketHealth.score.toFixed(0)}/100` : "unavailable"}, badge ${BADGE_CORNER_LABEL[badge]}, 2 of 7 dimensions scored`}
+      >
+        <svg aria-hidden="true" width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
           <g transform={`rotate(-90 ${size / 2} ${size / 2})`}>
             {segments.map((seg) => {
               const dash = seg.implemented
@@ -133,7 +138,7 @@ export function TokenHealthRing({
           </span>
         </div>
       </div>
-      <div className="flex flex-col gap-1 text-xs text-zinc-500">
+      <div className="flex flex-col items-center gap-1 text-center text-xs text-zinc-500 sm:items-start sm:text-left">
         <p>
           Confidence {dataConfidence.score.toFixed(0)}
           {dataConfidence.cappedByHistory ? " (capped — building history)" : ""}
