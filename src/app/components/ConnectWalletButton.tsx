@@ -18,8 +18,15 @@ export function ConnectWalletButton() {
     function onClickOutside(e: MouseEvent) {
       if (rootRef.current && !rootRef.current.contains(e.target as Node)) setOpen(false);
     }
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") setOpen(false);
+    }
     document.addEventListener("mousedown", onClickOutside);
-    return () => document.removeEventListener("mousedown", onClickOutside);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onClickOutside);
+      document.removeEventListener("keydown", onKeyDown);
+    };
   }, []);
 
   async function pick(w: Wallet) {
@@ -61,6 +68,8 @@ export function ConnectWalletButton() {
       <button
         onClick={() => setOpen((v) => !v)}
         disabled={connecting}
+        aria-haspopup="menu"
+        aria-expanded={open}
         className="rounded-sm border border-zinc-900 px-3 py-1.5 text-zinc-900 transition-colors hover:bg-zinc-900 hover:text-zinc-50 disabled:opacity-50 dark:border-zinc-100 dark:text-zinc-100 dark:hover:bg-zinc-100 dark:hover:text-zinc-900"
       >
         {connecting ? "connecting…" : "connect wallet"}

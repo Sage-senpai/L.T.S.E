@@ -191,6 +191,7 @@ export default function Home() {
             <button
               key={m}
               type="button"
+              aria-pressed={mode === m}
               onClick={() => {
                 setMode(m);
                 setError(null);
@@ -280,6 +281,7 @@ export default function Home() {
               {ALL_BADGES.map((b) => (
                 <button
                   key={b}
+                  aria-pressed={badgeFilter.has(b)}
                   onClick={() => setBadgeFilter((s) => toggle(s, b))}
                   className={`rounded-sm border px-2.5 py-1 font-mono text-[11px] transition-colors ${
                     badgeFilter.has(b)
@@ -294,6 +296,7 @@ export default function Home() {
               {(["high", "medium", "low", "unavailable"] as LiquidityBand[]).map((band) => (
                 <button
                   key={band}
+                  aria-pressed={liquidityFilter.has(band)}
                   onClick={() => setLiquidityFilter((s) => toggle(s, band))}
                   className={`rounded-sm border px-2.5 py-1 font-mono text-[11px] transition-colors ${
                     liquidityFilter.has(band)
@@ -308,6 +311,7 @@ export default function Home() {
               {(["fresh", "stale"] as Freshness[]).map((f) => (
                 <button
                   key={f}
+                  aria-pressed={freshnessFilter.has(f)}
                   onClick={() => setFreshnessFilter((s) => toggle(s, f))}
                   className={`rounded-sm border px-2.5 py-1 font-mono text-[11px] transition-colors ${
                     freshnessFilter.has(f)

@@ -136,8 +136,16 @@ export function WalletPortfolio({
                 >
                   [{BADGE_TAG[h.badge]}]
                 </span>
-                <div className="pr-12 font-medium">
+                <div className="flex items-center gap-1.5 pr-12 font-medium">
                   {truncateDisplay(h.symbol) ?? h.mint.slice(0, 4) + "…"}
+                  {h.badgeAlert && (
+                    <span
+                      title={`Badge changed from ${h.badgeAlert.fromBadge} to ${h.badgeAlert.toBadge} since last check`}
+                      className="rounded-sm bg-amber-500/15 px-1 py-0.5 font-mono text-[9px] font-normal text-amber-600 dark:text-amber-400"
+                    >
+                      changed
+                    </span>
+                  )}
                 </div>
                 <div className="mt-1 text-xs text-zinc-500">
                   {h.balance.toLocaleString(undefined, { maximumFractionDigits: 4 })} units
