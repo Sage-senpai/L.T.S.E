@@ -217,7 +217,7 @@ export default function Home() {
                   ? "paste a public solana wallet address"
                   : "paste a token mint address"
               }
-              className="flex-1 bg-transparent py-1.5 font-mono text-sm outline-none placeholder:text-zinc-400 dark:placeholder:text-zinc-600"
+              className="flex-1 bg-transparent py-1.5 font-mono text-sm outline-none placeholder:text-zinc-400 focus-visible:ring-2 focus-visible:ring-zinc-900/40 dark:placeholder:text-zinc-600 dark:focus-visible:ring-zinc-100/40"
             />
             <MagneticButton
               type="submit"
