@@ -50,6 +50,7 @@ export function WalletPortfolio({
   const [result, setResult] = useState<PortfolioResult | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [retryCount, setRetryCount] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -76,7 +77,7 @@ export function WalletPortfolio({
     return () => {
       cancelled = true;
     };
-  }, [address]);
+  }, [address, retryCount]);
 
   const ranked = result
     ? [...result.holdings].sort(
@@ -100,7 +101,17 @@ export function WalletPortfolio({
         </div>
       )}
 
-      {error && <p className="font-mono text-sm text-red-600">[error] {error}</p>}
+      {error && (
+        <div className="flex items-center gap-3 font-mono text-sm text-red-600">
+          <p>[error] {error}</p>
+          <button
+            onClick={() => setRetryCount((c) => c + 1)}
+            className="shrink-0 rounded-sm border border-red-600/40 px-2 py-0.5 text-xs text-red-600 transition-colors hover:bg-red-600/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600/40"
+          >
+            retry
+          </button>
+        </div>
+      )}
 
       {result && ranked.length > 0 && <WalletSummaryCard summary={result.walletSummary} />}
 
