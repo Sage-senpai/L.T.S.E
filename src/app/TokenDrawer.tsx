@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { motion } from "framer-motion";
 import { truncateDisplay } from "@/lib/display";
 import type { ScoreTraces } from "@/lib/scoreTraces";
 import type { HeadlineIndicators } from "@/lib/headlineIndicators";
@@ -160,8 +161,19 @@ export function TokenDrawer({ holding, onClose }: { holding: DrawerHolding; onCl
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-black/40 backdrop-blur-[2px]" onClick={onClose}>
-      <div
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: 0.2 }}
+      className="fixed inset-0 z-50 flex justify-end bg-black/40 backdrop-blur-[2px]"
+      onClick={onClose}
+    >
+      <motion.div
+        initial={{ x: "100%" }}
+        animate={{ x: 0 }}
+        exit={{ x: "100%" }}
+        transition={{ duration: 0.3, ease: [0.23, 1, 0.32, 1] }}
         className="flex h-full w-full max-w-md flex-col gap-4 overflow-y-auto bg-white p-6 shadow-[0_0_48px_-12px_rgba(0,0,0,0.3)] dark:bg-zinc-950 dark:shadow-[0_0_64px_-8px_rgba(0,0,0,0.8)]"
         onClick={(e) => e.stopPropagation()}
       >
@@ -321,7 +333,7 @@ export function TokenDrawer({ holding, onClose }: { holding: DrawerHolding; onCl
         <p className="text-[11px] text-zinc-400">
           LTSE is decision support, not a safety guarantee. Data by Coingecko API + Helius + Solana RPC.
         </p>
-      </div>
-    </div>
+      </motion.div>
+    </motion.div>
   );
 }

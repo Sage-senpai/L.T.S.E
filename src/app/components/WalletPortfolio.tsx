@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { truncateDisplay } from "@/lib/display";
 import type { DrawerHolding } from "../TokenDrawer";
+import { WalletSummaryCard, type WalletSummary } from "./WalletSummaryCard";
 
 type Badge = DrawerHolding["badge"];
 
@@ -12,6 +13,7 @@ interface PortfolioResult {
   tokenCount: number;
   truncated: boolean;
   holdingsOmitted: number;
+  walletSummary: WalletSummary;
   holdings: DrawerHolding[];
 }
 
@@ -99,6 +101,8 @@ export function WalletPortfolio({
       )}
 
       {error && <p className="font-mono text-sm text-red-600">[error] {error}</p>}
+
+      {result && ranked.length > 0 && <WalletSummaryCard summary={result.walletSummary} />}
 
       {result && ranked.length === 0 && (
         <p className="rounded border border-dashed border-zinc-300 p-6 text-center text-sm text-zinc-500 dark:border-zinc-700">

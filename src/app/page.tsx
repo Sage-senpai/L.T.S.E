@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { MotionConfig } from "framer-motion";
+import { MotionConfig, AnimatePresence } from "framer-motion";
 import { useWallet } from "@solana/wallet-adapter-react";
 import { TokenDrawer, type DrawerHolding } from "./TokenDrawer";
 import { truncateDisplay } from "@/lib/display";
@@ -12,18 +12,12 @@ import { MagneticButton } from "./components/MagneticButton";
 import { TiltCard } from "./components/TiltCard";
 import { Footer } from "./components/Footer";
 import { WalletPortfolio } from "./components/WalletPortfolio";
+import { WalletSummaryCard, type WalletSummary } from "./components/WalletSummaryCard";
 
 type Holding = DrawerHolding;
 type Badge = Holding["badge"];
 type LiquidityBand = "high" | "medium" | "low" | "unavailable";
 type Freshness = "fresh" | "stale";
-
-interface WalletSummary {
-  totalValueUsd: number | null;
-  badgeCounts: Record<Badge, number>;
-  valueWeightedMarketHealth: number | null;
-  coverageByValue: number;
-}
 
 interface ScanResult {
   address: string;
@@ -58,54 +52,6 @@ const BADGE_LABEL: Record<Badge, string> = {
 };
 
 const ALL_BADGES: Badge[] = ["red", "yellow", "grey", "green"];
-
-const BADGE_BAR_COLOR: Record<Badge, string> = {
-  green: "bg-emerald-500",
-  yellow: "bg-amber-500",
-  red: "bg-red-500",
-  grey: "bg-zinc-400 dark:bg-zinc-600",
-};
-
-// Wallet-level rollup of the per-token headline indicators — handoff v1.0
-// §8 extended to the wallet view. Weighted by USD value server-side
-// (buildWalletSummary), so this just renders numbers already computed.
-function WalletSummaryCard({ summary }: { summary: WalletSummary }) {
-  const totalCount = ALL_BADGES.reduce((s, b) => s + summary.badgeCounts[b], 0);
-
-  return (
-    <div className="rounded border border-zinc-200 p-3 text-sm dark:border-zinc-800">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <span className="font-medium">
-          {summary.totalValueUsd != null
-            ? `$${summary.totalValueUsd.toLocaleString(undefined, { maximumFractionDigits: 2 })} total`
-            : "Total value unavailable"}
-        </span>
-        <span className="text-xs text-zinc-500">
-          Wallet Market Health{" "}
-          {summary.valueWeightedMarketHealth != null
-            ? `${summary.valueWeightedMarketHealth.toFixed(0)}/100`
-            : "— not enough priced holdings"}
-          {summary.valueWeightedMarketHealth != null &&
-            ` · covers ${Math.round(summary.coverageByValue * 100)}% of value`}
-        </span>
-      </div>
-      {totalCount > 0 && (
-        <div className="mt-2 flex h-1.5 w-full overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-900">
-          {ALL_BADGES.map((b) =>
-            summary.badgeCounts[b] > 0 ? (
-              <div
-                key={b}
-                title={`${summary.badgeCounts[b]} ${BADGE_LABEL[b]}`}
-                className={BADGE_BAR_COLOR[b]}
-                style={{ width: `${(summary.badgeCounts[b] / totalCount) * 100}%` }}
-              />
-            ) : null,
-          )}
-        </div>
-      )}
-    </div>
-  );
-}
 
 function liquidityBand(h: Holding): LiquidityBand {
   const liq = h.market?.totalLiquidityUsd;
@@ -285,6 +231,27 @@ export default function Home() {
 
         {error && <p className="font-mono text-sm text-red-600">[error] {error}</p>}
 
+        {/* A large wallet can take 10-20s+ to scan (confirmed live: the public
+            incinerator address, 3278 tokens, took well over that) — show
+            something other than a static button label the whole time. */}
+        {loading && !result && mode === "wallet" && (
+          <div className="flex flex-col gap-3">
+            <div className="h-4 w-64 animate-pulse rounded-sm bg-zinc-100 dark:bg-zinc-900" />
+            <div className="h-14 w-full animate-pulse rounded border border-zinc-200 bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-900" />
+            <div className="flex flex-col divide-y divide-zinc-200 dark:divide-zinc-800">
+              {Array.from({ length: 5 }).map((_, i) => (
+                <div key={i} className="flex items-center gap-3 px-2 py-3">
+                  <div className="h-3 w-8 animate-pulse rounded-sm bg-zinc-100 dark:bg-zinc-900" />
+                  <div className="flex-1">
+                    <div className="h-3.5 w-28 animate-pulse rounded-sm bg-zinc-100 dark:bg-zinc-900" />
+                    <div className="mt-1.5 h-2.5 w-48 animate-pulse rounded-sm bg-zinc-100 dark:bg-zinc-900" />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
         {mode === "wallet" && result && (
           <div className="flex flex-col gap-3">
             <p className="text-xs text-zinc-500">
@@ -420,7 +387,11 @@ export default function Home() {
         )}
         </main>
 
-        {selected && <TokenDrawer holding={selected} onClose={() => setSelected(null)} />}
+        <AnimatePresence>
+          {selected && (
+            <TokenDrawer key={selected.mint} holding={selected} onClose={() => setSelected(null)} />
+          )}
+        </AnimatePresence>
         <Footer />
         <BackToTop />
       </div>
